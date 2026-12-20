@@ -38,3 +38,22 @@
 - Giữ lại bảng màu, bố cục và responsive đã chuẩn hóa theo bộ màn hình Figma đã cung cấp.
 - Kiểm tra cú pháp JSX bằng TypeScript transpile và cú pháp JavaScript backend bằng `node --check`.
 - Giới hạn kiểm thử: không có MySQL đang chạy trong môi trường đóng gói; lệnh `npm ci` bị timeout nên chưa thể chạy Vite production build hoặc kiểm thử end-to-end. Không cam kết đây là bản production đã được nghiệm thu.
+
+## Hoàn thiện luồng nghiệp vụ và sửa lỗi liên kết (20/12/2026)
+- Sửa middleware phân quyền để tự xác thực JWT trước khi kiểm tra vai trò; bổ sung xác thực cho API tổng quan và báo cáo chi phí.
+- Bổ sung migration tự động cho bảng sự cố: phân công kỹ thuật viên, hạn xử lý, kết quả, ảnh hiện trạng/ảnh nghiệm thu, đánh giá; bổ sung trạng thái `assigned` và `pending_review`.
+- Ban quản lý phân công được kỹ thuật viên; kỹ thuật viên chỉ nhìn thấy nhiệm vụ được giao, xác nhận nhận việc chuyển sang `processing`, gửi nghiệm thu kèm kết quả và ảnh; Ban quản lý có thể nghiệm thu hoặc yêu cầu làm lại.
+- Lưu ảnh phản ánh và ảnh nghiệm thu qua API upload; lưu nhật ký các bước xử lý.
+- Bổ sung bảng `invoice_items`, lưu từng khoản phí khi tạo hóa đơn, hiển thị chi tiết khoản thu; tự tạo dòng chi tiết cho các hóa đơn cũ chưa có.
+- Hỗ trợ chọn hoặc nhập mã căn hộ trong chỉnh sửa cư dân, tạo hóa đơn và ghi chỉ số điện/nước; backend kiểm tra mã căn hộ trước khi lưu.
+- Yêu cầu email và số điện thoại khi đăng ký/tạo/sửa tài khoản; chỉ cư dân mới có liên kết đăng ký; bỏ nút đăng ký khỏi luồng đăng nhập Ban quản lý và kỹ thuật.
+- Thêm thông báo đăng ký thành công dạng hộp thoại nổi bật; khi chưa xác thực OTP, thao tác tạo tài khoản sẽ báo rõ lý do.
+- Bổ sung cửa sổ xem chi tiết cho hồ sơ cư dân và căn hộ.
+- Đồng bộ `server/sql/schema.sql` với các cột mà backend sử dụng.
+
+## Kiểm thử sau cập nhật
+- `node --check` cho các file backend: đạt.
+- TypeScript transpile kiểm tra cú pháp JSX của `client/src/App.jsx`: đạt.
+- Chưa thể chạy Vite production build trong môi trường kiểm tra vì thư mục `node_modules` đi kèm ZIP được tạo trên Windows và thiếu gói Rollup native dành cho Linux. Cần chạy `npm ci` rồi `npm run build` trong môi trường triển khai.
+- Chưa chạy kiểm thử tích hợp trên database thật; migration sẽ chạy khi API khởi động và cần quyền ALTER/CREATE trên database.
+- Lưu ý: thư mục `uploads` trên Render dạng filesystem tạm có thể mất ảnh sau khi service khởi động lại hoặc deploy mới. Muốn lưu ảnh lâu dài cần gắn persistent disk hoặc dịch vụ lưu trữ ảnh ngoài.

@@ -115,7 +115,8 @@ const dt = (d) => (d ? new Date(d).toLocaleDateString("vi-VN") : "—");
 const labels = {
   pending: "Chờ tiếp nhận",
   accepted: "Đã tiếp nhận",
-  processing: "Đang xử lý",
+  assigned: "Chờ nhân viên nhận việc",
+  processing: "Đang thực hiện",
   in_progress: "Đang xử lý",
   completed: "Hoàn thành",
   rejected: "Từ chối",
@@ -187,15 +188,20 @@ export default function App() {
     Q(s);
     setTimeout(() => Q(""), 3500);
   };
-  const login = async (identity, password) => {
+  const login = async (identity, password, expectedRole) => {
     let d = await api("/auth/login", {
       method: "POST",
       body: JSON.stringify({ identity, password }),
     });
+    if (expectedRole && d.user?.role !== expectedRole)
+      throw Error(
+        "Tài khoản này không thuộc vai trò bạn đã chọn. Vui lòng chọn đúng vai trò.",
+      );
     localStorage.rh_token = d.token;
     localStorage.rh_user = JSON.stringify(d.user);
     T(d.token);
     U(d.user);
+    return d.user;
   };
   const logout = () => {
     localStorage.removeItem("rh_token");
@@ -386,14 +392,23 @@ function Auth({ api, login, note, toast }) {
     [pw, W] = useState(""),
     [f, F] = useState({});
   const [busy, B] = useState(false);
+  const [selectedRole, setSelectedRole] = useState("");
+  const [registrationSuccess, setRegistrationSuccess] = useState(false);
+  const [apartmentOptions, setApartmentOptions] = useState([]);
   const [otpCode, OC] = useState(""),
     [otpTicket, OT] = useState(""),
     [otpDemo, OD] = useState(""),
     [otpSent, OS] = useState(false);
+  useEffect(() => {
+    api("/public/apartments")
+      .then((items) => setApartmentOptions(Array.isArray(items) ? items : []))
+      .catch(() => setApartmentOptions([]));
+  }, []);
   const contact = String(f.email || f.phone || "").trim();
   const requestOtp = async () => {
-    if (!contact)
-      return note("Nhập email hoặc số điện thoại trước khi lấy OTP.");
+    if (!String(f.email || "").trim() || !String(f.phone || "").trim())
+      return note("Vui lòng nhập cả email và số điện thoại trước khi lấy OTP.");
+    if (!contact) return note("Nhập email để nhận mã OTP mô phỏng.");
     B(true);
     try {
       const d = await api("/auth/otp/request", {
@@ -429,16 +444,21 @@ function Auth({ api, login, note, toast }) {
     e.preventDefault();
     B(true);
     try {
-      if (mode === "login") await login(id, pw);
-      else {
-        if (!String(f.email || "").trim() && !String(f.phone || "").trim())
-          throw Error("Vui lòng nhập email hoặc số điện thoại.");
-        if (!otpTicket) throw Error("Vui lòng xác thực OTP trước khi đăng ký.");
+      if (mode === "login") {
+        await login(id, pw, selectedRole);
+      } else {
+        if (!String(f.email || "").trim() || !String(f.phone || "").trim())
+          throw Error("Email và số điện thoại đều là thông tin bắt buộc.");
+        if (!otpTicket)
+          throw Error(
+            "Bạn chưa nhập và xác thực mã OTP. Vui lòng nhận mã OTP trước khi tạo tài khoản.",
+          );
         let d = await api("/auth/register", {
           method: "POST",
           body: JSON.stringify({ ...f, otp_ticket: otpTicket }),
         });
         note(d.message);
+        setRegistrationSuccess(true);
         S("login");
       }
     } catch (e) {
@@ -586,7 +606,16 @@ function Auth({ api, login, note, toast }) {
                       type="button"
                       className="role-card"
                       key={n}
-                      onClick={() => S("login")}
+                      onClick={() => {
+                        setSelectedRole(
+                          n === "01"
+                            ? "resident"
+                            : n === "02"
+                              ? "manager"
+                              : "technician",
+                        );
+                        S("login");
+                      }}
                     >
                       <small>{n} / RESIHUB</small>
                       <b>{title}</b>
@@ -594,20 +623,6 @@ function Auth({ api, login, note, toast }) {
                       <strong>Tiếp tục →</strong>
                     </button>
                   ))}
-                  <button
-                    type="button"
-                    className="primary block"
-                    onClick={() => S("login")}
-                  >
-                    Đăng nhập hệ thống
-                  </button>
-                  <button
-                    type="button"
-                    className="outline block"
-                    onClick={() => S("register")}
-                  >
-                    Đăng ký tài khoản cư dân
-                  </button>
                 </div>
               </>
             ) : mode === "login" ? (
@@ -638,14 +653,10 @@ function Auth({ api, login, note, toast }) {
                   <React.Fragment key={k}>
                     <label>
                       {t}
-                      {["email", "phone", "apartment_code"].includes(k)
-                        ? " (không bắt buộc)"
-                        : ""}
+                      {k === "apartment_code" ? " (không bắt buộc)" : ""}
                     </label>
                     <input
-                      required={
-                        !["email", "phone", "apartment_code"].includes(k)
-                      }
+                      required={k !== "apartment_code"}
                       onChange={(e) => {
                         F({ ...f, [k]: e.target.value });
                         if (k === "email" || k === "phone") {
@@ -661,10 +672,26 @@ function Auth({ api, login, note, toast }) {
                           ? "password"
                           : k === "email"
                             ? "email"
-                            : "text"
+                            : k === "phone"
+                              ? "tel"
+                              : "text"
+                      }
+                      list={
+                        k === "apartment_code"
+                          ? "register-apartment-codes"
+                          : undefined
                       }
                       value={f[k] || ""}
                     />
+                    {k === "apartment_code" && (
+                      <datalist id="register-apartment-codes">
+                        {apartmentOptions.map((apt) => (
+                          <option key={apt.id} value={apt.code}>
+                            {apt.building} · Tầng {apt.floor_no}
+                          </option>
+                        ))}
+                      </datalist>
+                    )}
                   </React.Fragment>
                 ))}
                 <button
@@ -709,10 +736,7 @@ function Auth({ api, login, note, toast }) {
               </>
             )}
             {mode !== "welcome" && (
-              <button
-                className="primary block"
-                disabled={busy || (mode === "register" && !otpTicket)}
-              >
+              <button className="primary block" disabled={busy}>
                 {busy
                   ? "Đang xử lý..."
                   : mode === "login"
@@ -728,26 +752,32 @@ function Auth({ api, login, note, toast }) {
                 <span>cudan@resihub.vn / Resident@123</span>
               </div>
             )}
+            {mode === "login" && selectedRole === "resident" && (
+              <p className="switch">
+                Chưa có tài khoản?{" "}
+                <button type="button" onClick={() => S("register")}>
+                  Đăng ký cư dân
+                </button>
+              </p>
+            )}
+            {mode === "register" && (
+              <p className="switch">
+                Đã có tài khoản?{" "}
+                <button type="button" onClick={() => S("login")}>
+                  Đăng nhập
+                </button>
+              </p>
+            )}
             {mode !== "welcome" && (
               <p className="switch">
-                {mode === "login" ? "Chưa có tài khoản?" : "Đã có tài khoản?"}{" "}
                 <button
                   type="button"
-                  onClick={() =>
-                    S(
-                      mode === "login"
-                        ? "register"
-                        : mode === "register"
-                          ? "login"
-                          : "welcome",
-                    )
-                  }
+                  onClick={() => {
+                    S("welcome");
+                    setSelectedRole("");
+                  }}
                 >
-                  {mode === "login"
-                    ? "Đăng ký ngay"
-                    : mode === "register"
-                      ? "Đăng nhập"
-                      : ""}
+                  ← Chọn vai trò khác
                 </button>
               </p>
             )}
@@ -761,6 +791,26 @@ function Auth({ api, login, note, toast }) {
               </button>
             )}
           </form>
+          {registrationSuccess && (
+            <div className="modal-bg" role="dialog" aria-modal="true">
+              <div className="modal auth-success-modal">
+                <div className="success-mark">✓</div>
+                <small className="eyebrow">ĐĂNG KÝ RESIHUB</small>
+                <h2>Đăng ký thành công!</h2>
+                <p>
+                  Tài khoản của bạn đã được gửi đến Ban quản lý để xét duyệt.
+                  Bạn sẽ đăng nhập được sau khi tài khoản được phê duyệt.
+                </p>
+                <button
+                  className="primary block"
+                  type="button"
+                  onClick={() => setRegistrationSuccess(false)}
+                >
+                  Đã hiểu
+                </button>
+              </div>
+            </div>
+          )}
         </div>
         {toast && <div className="toast">{toast}</div>}
       </div>
@@ -998,6 +1048,7 @@ function Operations({ page, user, rows, api, note, refresh }) {
     apartment_id: "",
   });
   const [apartments, setApartments] = useState([]);
+  const [issueOptions, setIssueOptions] = useState([]);
   const [apartmentSearch, setApartmentSearch] = useState("");
   const [reviewNote, setReviewNote] = useState({});
   const [meterRows, setMeterRows] = useState([]);
@@ -1015,18 +1066,28 @@ function Operations({ page, user, rows, api, note, refresh }) {
         .catch((e) => note(e.message));
       loadReadings().catch((e) => note(e.message));
     }
+    if (page === "costs")
+      api("/issues")
+        .then(setIssueOptions)
+        .catch((e) => note(e.message));
   }, [page]);
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
     try {
       if (page === "meter") {
-        if (!form.apartment_id)
-          throw new Error("Hãy chọn mã căn hộ từ danh sách gợi ý.");
+        if (
+          !form.apartment_id &&
+          !String(form.apartment_code || apartmentSearch || "").trim()
+        )
+          throw new Error("Hãy chọn hoặc nhập mã căn hộ.");
         await api("/meter-readings", {
           method: "POST",
           body: JSON.stringify({
-            apartment_id: Number(form.apartment_id),
+            apartment_id: form.apartment_id
+              ? Number(form.apartment_id)
+              : undefined,
+            apartment_code: form.apartment_code || apartmentSearch || "",
             meter_type: form.utility_type,
             period: String(form.period || "").trim(),
             old_value: Number(form.start_reading),
@@ -1113,15 +1174,19 @@ function Operations({ page, user, rows, api, note, refresh }) {
       {page === "meter" && user.role === "technician" && (
         <form className="panel settings" onSubmit={submit}>
           <h3>Phiếu ghi nhận chỉ số</h3>
-          <label>Chọn căn hộ</label>
+          <label>Chọn căn hộ hoặc nhập mã căn hộ</label>
           <select
-            required
             value={form.apartment_id || ""}
             onChange={(e) => {
               const apt = apartments.find(
                 (a) => String(a.id) === e.target.value,
               );
-              setForm({ ...form, apartment_id: apt ? apt.id : "" });
+              setForm({
+                ...form,
+                apartment_id: apt ? apt.id : "",
+                apartment_code: apt?.code || "",
+              });
+              setApartmentSearch(apt?.code || "");
             }}
           >
             <option value="">-- Chọn mã căn hộ --</option>
@@ -1131,8 +1196,31 @@ function Operations({ page, user, rows, api, note, refresh }) {
               </option>
             ))}
           </select>
+          <input
+            list="meter-apartment-codes"
+            placeholder="Hoặc nhập mã căn hộ, ví dụ A-1205"
+            value={apartmentSearch}
+            onChange={(e) => {
+              const code = e.target.value.trim();
+              const apt = apartments.find(
+                (x) => x.code.toLowerCase() === code.toLowerCase(),
+              );
+              setApartmentSearch(e.target.value);
+              setForm({
+                ...form,
+                apartment_code: e.target.value,
+                apartment_id: apt?.id || "",
+              });
+            }}
+          />
+          <datalist id="meter-apartment-codes">
+            {apartments.map((a) => (
+              <option key={a.id} value={a.code} />
+            ))}
+          </datalist>
           <small className="muted">
-            Chọn theo mã căn hộ; hệ thống tự nhận diện ID trong cơ sở dữ liệu.
+            Bạn có thể chọn trong danh sách hoặc tự nhập đúng mã căn hộ đã có
+            trong hệ thống.
           </small>
           <label>Loại chỉ số</label>
           <select
@@ -1198,7 +1286,20 @@ function Operations({ page, user, rows, api, note, refresh }) {
       {page === "costs" && user.role === "technician" && (
         <form className="panel settings" onSubmit={submit}>
           <h3>Phiếu báo cáo chi phí</h3>
-          <label>ID công việc được phân công</label>
+          <label>Chọn công việc được phân công</label>
+          <select
+            value={form.issue_id || ""}
+            onChange={(e) => setForm({ ...form, issue_id: e.target.value })}
+          >
+            <option value="">-- Chọn mã sự cố --</option>
+            {issueOptions.map((issue) => (
+              <option key={issue.id} value={issue.id}>
+                {issue.issue_code} · {issue.category} ·{" "}
+                {issue.apartment_code || "Chưa có căn hộ"}
+              </option>
+            ))}
+          </select>
+          <label>Hoặc nhập mã ID sự cố</label>
           <input
             type="number"
             min="1"
@@ -1460,6 +1561,7 @@ function Operations({ page, user, rows, api, note, refresh }) {
                   method: "PUT",
                   body: JSON.stringify({
                     apartment_id: Number(editingMeter.apartment_id),
+                    apartment_code: editingMeter.apartment_code || "",
                     meter_type:
                       editingMeter.meter_type || editingMeter.utility_type,
                     period: editingMeter.period,
@@ -1509,6 +1611,28 @@ function Operations({ page, user, rows, api, note, refresh }) {
                 </option>
               ))}
             </select>
+            <label>Hoặc nhập mã căn hộ</label>
+            <input
+              list="edit-meter-apartment-codes"
+              value={editingMeter.apartment_code || ""}
+              onChange={(e) => {
+                const apt = apartments.find(
+                  (x) =>
+                    x.code.toLowerCase() ===
+                    e.target.value.trim().toLowerCase(),
+                );
+                setEditingMeter({
+                  ...editingMeter,
+                  apartment_code: e.target.value,
+                  apartment_id: apt?.id || editingMeter.apartment_id,
+                });
+              }}
+            />
+            <datalist id="edit-meter-apartment-codes">
+              {apartments.map((a) => (
+                <option key={a.id} value={a.code} />
+              ))}
+            </datalist>
             <label>Loại chỉ số</label>
             <select
               value={editingMeter.meter_type || editingMeter.utility_type}
@@ -1807,6 +1931,7 @@ function Priority({ value }) {
   );
 }
 function Table({ page, rows, user, act, onEdit }) {
+  const [detailRow, setDetailRow] = useState(null);
   if (page === "announcements")
     return (
       <div className="cards">
@@ -1920,6 +2045,12 @@ function Table({ page, rows, user, act, onEdit }) {
                     </td>
                     {user.role === "manager" && (
                       <td>
+                        <button
+                          className="outline"
+                          onClick={() => setDetailRow(r)}
+                        >
+                          Xem chi tiết
+                        </button>
                         <button className="outline" onClick={() => onEdit?.(r)}>
                           Sửa thông tin
                         </button>
@@ -1972,6 +2103,12 @@ function Table({ page, rows, user, act, onEdit }) {
                     </td>
                     {user.role === "manager" && (
                       <td>
+                        <button
+                          className="outline"
+                          onClick={() => setDetailRow(r)}
+                        >
+                          Xem chi tiết
+                        </button>
                         <button className="outline" onClick={() => onEdit?.(r)}>
                           Chỉnh sửa
                         </button>
@@ -2005,6 +2142,66 @@ function Table({ page, rows, user, act, onEdit }) {
         </table>
         {!rows.length && <div className="empty">Chưa có dữ liệu phù hợp.</div>}
       </div>
+      {detailRow && (
+        <div className="modal-bg">
+          <div className="modal">
+            <button
+              className="x"
+              type="button"
+              onClick={() => setDetailRow(null)}
+            >
+              <X />
+            </button>
+            <small className="eyebrow">THÔNG TIN CHI TIẾT</small>
+            <h2>{userPage ? detailRow.full_name : detailRow.code}</h2>
+            {userPage ? (
+              <>
+                <p>
+                  Email: <b>{detailRow.email || "—"}</b>
+                </p>
+                <p>
+                  Số điện thoại: <b>{detailRow.phone || "—"}</b>
+                </p>
+                <p>
+                  Vai trò:{" "}
+                  <b>
+                    {detailRow.role === "manager"
+                      ? "Ban quản lý"
+                      : detailRow.role === "technician"
+                        ? "Nhân viên kỹ thuật"
+                        : "Cư dân"}
+                  </b>
+                </p>
+                <p>
+                  Mã căn hộ: <b>{detailRow.apartment_code || "Chưa gán"}</b>
+                </p>
+                <p>
+                  Trạng thái: <Status value={detailRow.status} />
+                </p>
+                <p>Ngày tạo: {dt(detailRow.created_at)}</p>
+              </>
+            ) : (
+              <>
+                <p>
+                  Tòa nhà: <b>{detailRow.building || "—"}</b>
+                </p>
+                <p>
+                  Tầng: <b>{detailRow.floor_no}</b>
+                </p>
+                <p>
+                  Diện tích: <b>{detailRow.area} m²</b>
+                </p>
+                <p>
+                  Số cư dân: <b>{detailRow.residents || 0}</b>
+                </p>
+                <p>
+                  Trạng thái: <Status value={detailRow.status} />
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -2100,27 +2297,15 @@ function Billing({ data, user, api, note, refresh, tab, setTab }) {
               <p>
                 Căn hộ: <b>{i.apartment_code}</b>
               </p>
-              {Array.isArray(i.details)
-                ? i.details.map((d) => (
-                    <div className="line">
-                      <span>{d.name}</span>
-                      <b>{money(d.amount)}</b>
-                    </div>
-                  ))
-                : typeof i.details === "string"
-                  ? (() => {
-                      try {
-                        return JSON.parse(i.details).map((d) => (
-                          <div className="line">
-                            <span>{d.name}</span>
-                            <b>{money(d.amount)}</b>
-                          </div>
-                        ));
-                      } catch {
-                        return null;
-                      }
-                    })()
-                  : null}
+              {(i.items || []).map((item) => (
+                <div className="line" key={item.description}>
+                  <span>
+                    {item.description} · {item.quantity} {item.unit || ""} ×{" "}
+                    {money(item.unit_price)}
+                  </span>
+                  <b>{money(item.amount)}</b>
+                </div>
+              ))}
               <p>Hạn thanh toán: {dt(i.due_date)}</p>
               <small>Tổng thanh toán</small>
               <strong>{money(i.amount)}</strong>
@@ -2291,6 +2476,24 @@ function Billing({ data, user, api, note, refresh, tab, setTab }) {
             <p>
               Số tiền: <b>{money(viewInvoice.amount)}</b>
             </p>
+            <section className="invoice-detail-lines">
+              <h3>Chi tiết các khoản thu</h3>
+              {(viewInvoice.items || []).length ? (
+                (viewInvoice.items || []).map((item, index) => (
+                  <div className="line" key={item.id || index}>
+                    <span>
+                      {item.description} · {item.quantity} {item.unit || ""} ×{" "}
+                      {money(item.unit_price)}
+                    </span>
+                    <b>{money(item.amount)}</b>
+                  </div>
+                ))
+              ) : (
+                <p className="muted">
+                  Hóa đơn cũ chưa có chi tiết từng khoản phí.
+                </p>
+              )}
+            </section>
             <p>Hạn thanh toán: {dt(viewInvoice.due_date)}</p>
             <p>
               Trạng thái: <Status value={viewInvoice.status} />
@@ -2524,6 +2727,16 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
               <b>Vị trí:</b> {selected.location} ·{" "}
               <Status value={selected.status} />
             </p>
+            {selected.technician_name && (
+              <p>
+                <b>Nhân viên phụ trách:</b> {selected.technician_name}
+              </p>
+            )}
+            {selected.expected_date && (
+              <p>
+                <b>Hạn xử lý:</b> {dt(selected.expected_date)}
+              </p>
+            )}
             {user.role === "manager" && (
               <>
                 <label>Nhân viên kỹ thuật</label>
@@ -2607,8 +2820,23 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
                   </button>
                 </>
               )}
-            {user.role === "technician" && (
+            {user.role === "technician" && selected.status === "assigned" && (
+              <button
+                className="primary block"
+                onClick={() =>
+                  update(selected.id, "in_progress", {
+                    note: "Nhân viên đã xác nhận nhận việc.",
+                  })
+                }
+              >
+                Xác nhận nhận việc
+              </button>
+            )}
+            {user.role === "technician" && selected.status === "processing" && (
               <>
+                <p className="success-text">
+                  Bạn đã nhận nhiệm vụ. Trạng thái hiện tại: Đang thực hiện.
+                </p>
                 <label>Kết quả xử lý</label>
                 <textarea value={result} onChange={(e) => R(e.target.value)} />
                 <label>Ảnh sau khi xử lý (bắt buộc)</label>
@@ -2617,14 +2845,6 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
                   accept="image/jpeg,image/png,image/webp"
                   onChange={(e) => AI(e.target.files?.[0] || null)}
                 />
-                <button
-                  className="outline block"
-                  onClick={() =>
-                    update(selected.id, "in_progress", { note: "Đã nhận việc" })
-                  }
-                >
-                  Xác nhận nhận việc
-                </button>
                 <button
                   className="primary block"
                   onClick={() =>
@@ -2638,6 +2858,12 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
                 </button>
               </>
             )}
+            {user.role === "technician" &&
+              selected.status === "pending_review" && (
+                <p className="success-text">
+                  Bạn đã gửi nghiệm thu. Vui lòng chờ Ban quản lý kiểm tra.
+                </p>
+              )}
             {user.role === "resident" && selected.status === "completed" && (
               <>
                 <label>Đánh giá (1–5 sao)</label>
@@ -2689,9 +2915,10 @@ function FormModal({ page, form, set, close, act, api }) {
     if (
       page === "billing" &&
       form.billing_mode === "manual" &&
-      !form.apartment_id
+      !form.apartment_id &&
+      !String(form.apartment_code || "").trim()
     )
-      return window.alert("Hãy chọn mã căn hộ từ danh sách gợi ý.");
+      return window.alert("Hãy chọn hoặc nhập mã căn hộ.");
     if (page === "issues") {
       let fd = new FormData();
       Object.entries(form).forEach(([k, v]) => {
@@ -2801,8 +3028,8 @@ function FormModal({ page, form, set, close, act, api }) {
         {(page === "users" || page === "staff") && (
           <>
             {field("full_name", "Họ và tên", "text", true)}
-            {field("email", "Email", "email")}
-            {field("phone", "Số điện thoại")}
+            {field("email", "Email", "email", true)}
+            {field("phone", "Số điện thoại", "tel", true)}
             {!form.id && field("password", "Mật khẩu", "password", true)}
             {page === "users" ? (
               <>
@@ -2824,9 +3051,17 @@ function FormModal({ page, form, set, close, act, api }) {
                 <label>Chọn mã căn hộ (nếu có)</label>
                 <select
                   value={form.apartment_id || ""}
-                  onChange={(e) =>
-                    set({ ...form, apartment_id: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const apt = apartments.find(
+                      (x) => String(x.id) === e.target.value,
+                    );
+                    set({
+                      ...form,
+                      apartment_id: e.target.value,
+                      apartment_code: apt?.code || "",
+                    });
+                    setApartmentSearch(apt?.code || "");
+                  }}
                 >
                   <option value="">-- Chưa gán căn hộ --</option>
                   {apartments.map((a) => (
@@ -2835,6 +3070,30 @@ function FormModal({ page, form, set, close, act, api }) {
                     </option>
                   ))}
                 </select>
+                <label>Hoặc nhập mã căn hộ</label>
+                <input
+                  list="resident-apartment-codes"
+                  value={form.apartment_code || apartmentSearch || ""}
+                  placeholder="Ví dụ: A-1205"
+                  onChange={(e) => {
+                    const apt = apartments.find(
+                      (x) =>
+                        x.code.toLowerCase() ===
+                        e.target.value.trim().toLowerCase(),
+                    );
+                    setApartmentSearch(e.target.value);
+                    set({
+                      ...form,
+                      apartment_code: e.target.value,
+                      apartment_id: apt?.id || "",
+                    });
+                  }}
+                />
+                <datalist id="resident-apartment-codes">
+                  {apartments.map((a) => (
+                    <option key={a.id} value={a.code} />
+                  ))}
+                </datalist>
               </>
             )}
             {page === "staff" && field("specialty", "Chuyên môn kỹ thuật")}
@@ -2918,11 +3177,17 @@ function FormModal({ page, form, set, close, act, api }) {
               <>
                 <label>Chọn mã căn hộ</label>
                 <select
-                  required
                   value={form.apartment_id || ""}
-                  onChange={(e) =>
-                    set({ ...form, apartment_id: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const apt = apartments.find(
+                      (x) => String(x.id) === e.target.value,
+                    );
+                    set({
+                      ...form,
+                      apartment_id: e.target.value,
+                      apartment_code: apt?.code || "",
+                    });
+                  }}
                 >
                   <option value="">-- Chọn căn hộ --</option>
                   {apartments.map((a) => (
@@ -2931,6 +3196,29 @@ function FormModal({ page, form, set, close, act, api }) {
                     </option>
                   ))}
                 </select>
+                <label>Hoặc nhập mã căn hộ</label>
+                <input
+                  list="invoice-apartment-codes"
+                  value={form.apartment_code || ""}
+                  placeholder="Ví dụ: A-1205"
+                  onChange={(e) => {
+                    const apt = apartments.find(
+                      (x) =>
+                        x.code.toLowerCase() ===
+                        e.target.value.trim().toLowerCase(),
+                    );
+                    set({
+                      ...form,
+                      apartment_code: e.target.value,
+                      apartment_id: apt?.id || "",
+                    });
+                  }}
+                />
+                <datalist id="invoice-apartment-codes">
+                  {apartments.map((a) => (
+                    <option key={a.id} value={a.code} />
+                  ))}
+                </datalist>
                 {field("title", "Nội dung hóa đơn", "text", true)}
                 {field("amount", "Số tiền (VNĐ)", "number", true)}
                 {field("due_date", "Hạn thanh toán", "date", true)}
@@ -2943,9 +3231,16 @@ function FormModal({ page, form, set, close, act, api }) {
                 <label>Phạm vi tạo hóa đơn</label>
                 <select
                   value={form.apartment_id || ""}
-                  onChange={(e) =>
-                    set({ ...form, apartment_id: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const apt = apartments.find(
+                      (x) => String(x.id) === e.target.value,
+                    );
+                    set({
+                      ...form,
+                      apartment_id: e.target.value,
+                      apartment_code: apt?.code || "",
+                    });
+                  }}
                 >
                   <option value="">Tất cả căn hộ đang sử dụng</option>
                   {apartments
@@ -2956,6 +3251,31 @@ function FormModal({ page, form, set, close, act, api }) {
                       </option>
                     ))}
                 </select>
+                <label>Hoặc nhập mã căn hộ cụ thể</label>
+                <input
+                  list="auto-invoice-apartment-codes"
+                  value={form.apartment_code || ""}
+                  placeholder="Để trống nếu tạo cho tất cả căn hộ"
+                  onChange={(e) => {
+                    const apt = apartments.find(
+                      (x) =>
+                        x.code.toLowerCase() ===
+                        e.target.value.trim().toLowerCase(),
+                    );
+                    set({
+                      ...form,
+                      apartment_code: e.target.value,
+                      apartment_id: apt?.id || "",
+                    });
+                  }}
+                />
+                <datalist id="auto-invoice-apartment-codes">
+                  {apartments
+                    .filter((a) => a.status === "occupied")
+                    .map((a) => (
+                      <option key={a.id} value={a.code} />
+                    ))}
+                </datalist>
                 {field("period", "Kỳ thanh toán (VD: 12/2026)", "text", true)}
                 {field("due_date", "Hạn thanh toán", "date", true)}
                 <p className="muted">
