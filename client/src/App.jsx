@@ -114,7 +114,6 @@ const money = (n) =>
 const dt = (d) => (d ? new Date(d).toLocaleDateString("vi-VN") : "—");
 const labels = {
   pending: "Chờ tiếp nhận",
-  processing: "Đang xử lý",
   accepted: "Đã tiếp nhận",
   in_progress: "Đang xử lý",
   completed: "Hoàn thành",
@@ -913,6 +912,7 @@ function Content({ page, user, api, note, go }) {
           set={F}
           close={() => Q("")}
           act={act}
+          api={api}
         />
       )}
     </div>
@@ -1130,6 +1130,8 @@ function Operations({ page, user, rows, api, note, refresh }) {
                         "Nhân viên",
                         "Lý do",
                         "Tổng chi phí",
+                        "Trạng thái",
+                        "Duyệt",
                       ]
                     : ["Mã sự cố", "Loại", "Vị trí", "Trạng thái", "Ngày tạo"]
                 ).map((x) => (
@@ -1159,6 +1161,39 @@ function Operations({ page, user, rows, api, note, refresh }) {
                       <td>{x.technician_name}</td>
                       <td>{x.reason}</td>
                       <td>{money(x.total_cost)}</td>
+                      <td>
+                        <Status value={x.status} />
+                      </td>
+                      <td>
+                        {user.role === "manager" && x.status === "pending" ? (
+                          <>
+                            <textarea
+                              placeholder="Ghi chú duyệt/từ chối"
+                              value={reviewNote[x.id] || ""}
+                              onChange={(e) =>
+                                setReviewNote({
+                                  ...reviewNote,
+                                  [x.id]: e.target.value,
+                                })
+                              }
+                            />
+                            <button
+                              className="approve"
+                              onClick={() => review(x.id, "approved")}
+                            >
+                              Duyệt
+                            </button>
+                            <button
+                              className="reject"
+                              onClick={() => review(x.id, "rejected")}
+                            >
+                              Từ chối
+                            </button>
+                          </>
+                        ) : (
+                          x.manager_note || "—"
+                        )}
+                      </td>
                     </>
                   ) : (
                     <>
@@ -1842,8 +1877,17 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
         .then(T)
         .catch(() => {});
   }, []);
-  const update = (id, status, body = {}) =>
-    act(`/issues/${id}/status`, "PATCH", { status, ...body });
+  const update = (id, status, body = {}) => {
+    if (status === "pending_review") {
+      if (!afterImage) return window.alert("Vui lòng chọn ảnh sau khi xử lý.");
+      const fd = new FormData();
+      fd.append("status", status);
+      Object.entries(body).forEach(([k, v]) => fd.append(k, v ?? ""));
+      fd.append("after_image", afterImage);
+      return act(`/issues/${id}/status`, "PATCH", fd);
+    }
+    return act(`/issues/${id}/status`, "PATCH", { status, ...body });
+  };
   const openIssue = async (issue) => {
     setSelected(issue);
     R("");
@@ -1863,7 +1907,9 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
               <small>{i.issue_code}</small>
               <Status value={i.status} />
             </div>
-            <h3>{i.category}</h3>
+            <h3>
+              {i.category} · {i.location}
+            </h3>
             <p>{i.description}</p>
             <div className="issue-meta">
               <span>
@@ -1958,12 +2004,31 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
             </p>
             {user.role === "manager" && (
               <>
+                <label>Nhân viên kỹ thuật</label>
+                <select
+                  onChange={(e) =>
+                    A({ ...assign, technician_id: e.target.value })
+                  }
+                >
+                  <option value="">Chọn nhân viên</option>
+                  {techs.map((t) => (
+                    <option value={t.id}>{t.full_name}</option>
+                  ))}
+                </select>
+                <label>Hạn xử lý</label>
+                <input
+                  type="date"
+                  onChange={(e) =>
+                    A({ ...assign, expected_date: e.target.value })
+                  }
+                />
                 <label>Ưu tiên</label>
                 <select
                   onChange={(e) => A({ ...assign, priority: e.target.value })}
                 >
                   <option value="medium">Trung bình</option>
                   <option value="high">Cao</option>
+                  <option value="urgent">Khẩn cấp</option>
                   <option value="low">Thấp</option>
                 </select>
                 <button
@@ -1988,41 +2053,48 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
                 </button>
               </>
             )}
-            {user.role === "manager" && selected.status === "processing" && (
-              <>
-                <p>
-                  Công việc đang được xử lý. Ban quản lý có thể xác nhận hoàn
-                  tất sau khi kiểm tra.
-                </p>
-                <button
-                  className="primary block"
-                  onClick={() =>
-                    update(selected.id, "completed", {
-                      note: "Ban quản lý đã nghiệm thu đạt yêu cầu.",
-                    })
-                  }
-                >
-                  Nghiệm thu đạt
-                </button>
-                <label>Lý do yêu cầu xử lý lại</label>
-                <textarea
-                  value={rejectReason}
-                  onChange={(e) => RR(e.target.value)}
-                />
-                <button
-                  className="reject"
-                  onClick={() =>
-                    update(selected.id, "rework", { note: rejectReason })
-                  }
-                >
-                  Yêu cầu xử lý lại
-                </button>
-              </>
-            )}
+            {user.role === "manager" &&
+              selected.status === "pending_review" && (
+                <>
+                  <p>
+                    Nhân viên đã gửi kết quả. Ban quản lý kiểm tra trước khi xác
+                    nhận hoàn tất.
+                  </p>
+                  <button
+                    className="primary block"
+                    onClick={() =>
+                      update(selected.id, "completed", {
+                        note: "Ban quản lý đã nghiệm thu đạt yêu cầu.",
+                      })
+                    }
+                  >
+                    Nghiệm thu đạt
+                  </button>
+                  <label>Lý do yêu cầu xử lý lại</label>
+                  <textarea
+                    value={rejectReason}
+                    onChange={(e) => RR(e.target.value)}
+                  />
+                  <button
+                    className="reject"
+                    onClick={() =>
+                      update(selected.id, "rework", { note: rejectReason })
+                    }
+                  >
+                    Yêu cầu xử lý lại
+                  </button>
+                </>
+              )}
             {user.role === "technician" && (
               <>
                 <label>Kết quả xử lý</label>
                 <textarea value={result} onChange={(e) => R(e.target.value)} />
+                <label>Ảnh sau khi xử lý (bắt buộc)</label>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => AI(e.target.files?.[0] || null)}
+                />
                 <button
                   className="outline block"
                   onClick={() =>
@@ -2073,7 +2145,19 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
     </>
   );
 }
-function FormModal({ page, form, set, close, act }) {
+function FormModal({ page, form, set, close, act, api }) {
+  const [apartments, setApartments] = useState([]);
+  const [loadingApartments, setLoadingApartments] = useState(false);
+  useEffect(() => {
+    if (page !== "users") return;
+    setLoadingApartments(true);
+    api("/apartments")
+      .then((rows) => setApartments(Array.isArray(rows) ? rows : []))
+      .catch((e) => noteApartmentError(e.message))
+      .finally(() => setLoadingApartments(false));
+  }, [page]);
+  const noteApartmentError = (message) =>
+    console.error("Không tải được danh sách căn hộ:", message);
   const save = async (e) => {
     e.preventDefault();
     if (page === "issues") {
@@ -2140,6 +2224,7 @@ function FormModal({ page, form, set, close, act }) {
               onChange={(e) => set({ ...form, priority: e.target.value })}
             >
               <option value="medium">Trung bình</option>
+              <option value="urgent">Khẩn cấp</option>
               <option value="high">Cao</option>
               <option value="low">Thấp</option>
             </select>
@@ -2172,8 +2257,33 @@ function FormModal({ page, form, set, close, act }) {
             ) : (
               <input type="hidden" value="technician" />
             )}
-            {field("apartment_id", "ID căn hộ (nếu có)", "number")}
-            {field("specialty", "Chuyên môn kỹ thuật")}
+            {page === "users" && (form.role || "resident") === "resident" && (
+              <>
+                <label>Mã căn hộ (nếu có)</label>
+                <select
+                  value={form.apartment_id || ""}
+                  onChange={(e) =>
+                    set({ ...form, apartment_id: e.target.value })
+                  }
+                  disabled={loadingApartments}
+                >
+                  <option value="">Chưa gán căn hộ</option>
+                  {apartments.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.code} — {a.building || "Tòa A"} (Tầng {a.floor_no})
+                    </option>
+                  ))}
+                </select>
+                {loadingApartments && <small>Đang tải danh sách căn hộ…</small>}
+                {!loadingApartments && apartments.length === 0 && (
+                  <small>
+                    Chưa có căn hộ. Hãy thêm căn hộ trong mục Quản lý căn hộ
+                    trước.
+                  </small>
+                )}
+              </>
+            )}
+            {page === "staff" && field("specialty", "Chuyên môn kỹ thuật")}
           </>
         )}
         {page === "apartments" && (
@@ -2198,11 +2308,20 @@ function FormModal({ page, form, set, close, act }) {
               value={form.content || ""}
               onChange={(e) => set({ ...form, content: e.target.value })}
             />
+            <label>Đối tượng nhận</label>
+            <select
+              onChange={(e) => set({ ...form, audience: e.target.value })}
+            >
+              <option value="all">Tất cả</option>
+              <option value="resident">Cư dân</option>
+              <option value="technician">Nhân viên kỹ thuật</option>
+            </select>
           </>
         )}
         {page === "amenities" && (
           <>
             {field("name", "Tên tiện ích", "text", true)}
+            {field("category", "Danh mục")}
             {field("location", "Vị trí")}
             <label>Mô tả</label>
             <textarea
