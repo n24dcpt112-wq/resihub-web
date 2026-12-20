@@ -115,6 +115,7 @@ const dt = (d) => (d ? new Date(d).toLocaleDateString("vi-VN") : "—");
 const labels = {
   pending: "Chờ tiếp nhận",
   accepted: "Đã tiếp nhận",
+  processing: "Đang xử lý",
   in_progress: "Đang xử lý",
   completed: "Hoàn thành",
   rejected: "Từ chối",
@@ -124,10 +125,14 @@ const labels = {
   unpaid: "Chưa thanh toán",
   paid: "Đã thanh toán",
   expired: "Hết hạn",
+  overdue: "Quá hạn",
   active: "Hoạt động",
   disabled: "Ngừng hoạt động",
   vacant: "Trống",
   occupied: "Đang sử dụng",
+  available: "Đang hoạt động",
+  maintenance: "Đang bảo trì",
+  unavailable: "Tạm ngưng",
 };
 const menus = {
   manager: [
@@ -896,14 +901,30 @@ function Content({ page, user, api, note, go }) {
             </div>
             <select value={status} onChange={(e) => V(e.target.value)}>
               <option value="all">Tất cả trạng thái</option>
-              {["pending", "active", "occupied", "vacant", "disabled"].map(
-                (x) => (
-                  <option value={x}>{labels[x]}</option>
-                ),
-              )}
+              {(page === "issues"
+                ? ["pending", "processing", "completed", "rejected"]
+                : page === "amenities"
+                  ? ["available", "maintenance", "unavailable"]
+                  : page === "apartments"
+                    ? ["occupied", "vacant", "maintenance"]
+                    : ["pending", "active", "rejected", "disabled"]
+              ).map((x) => (
+                <option key={x} value={x}>
+                  {labels[x] || x}
+                </option>
+              ))}
             </select>
           </div>
-          <Table page={page} rows={rows} user={user} act={act} />
+          <Table
+            page={page}
+            rows={rows}
+            user={user}
+            act={act}
+            onEdit={(item) => {
+              F({ ...item });
+              Q("amenities");
+            }}
+          />
         </>
       )}
       {modal && (
@@ -913,6 +934,7 @@ function Content({ page, user, api, note, go }) {
           set={F}
           close={() => Q("")}
           act={act}
+          api={api}
         />
       )}
     </div>
@@ -927,19 +949,30 @@ function Operations({ page, user, rows, api, note, refresh }) {
     issue_id: "",
     reason: "",
     other_cost: "",
+    apartment_id: "",
   });
+  const [apartments, setApartments] = useState([]);
+  const [apartmentSearch, setApartmentSearch] = useState("");
   const [reviewNote, setReviewNote] = useState({});
+  useEffect(() => {
+    if (page === "meter")
+      api("/apartments")
+        .then(setApartments)
+        .catch((e) => note(e.message));
+  }, [page]);
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
     try {
-      if (page === "meter")
+      if (page === "meter") {
+        if (!form.apartment_id)
+          throw new Error("Hãy chọn mã căn hộ từ danh sách gợi ý.");
         await api("/meter-readings", {
           method: "POST",
           body: JSON.stringify(form),
         });
-      else
+      } else
         await api(`/issues/${form.issue_id}/costs`, {
           method: "POST",
           body: JSON.stringify({
@@ -961,7 +994,9 @@ function Operations({ page, user, rows, api, note, refresh }) {
         issue_id: "",
         reason: "",
         other_cost: "",
+        apartment_id: "",
       });
+      setApartmentSearch("");
       refresh();
     } catch (e) {
       note(e.message);
@@ -1002,14 +1037,37 @@ function Operations({ page, user, rows, api, note, refresh }) {
       {page === "meter" && user.role === "technician" && (
         <form className="panel settings" onSubmit={submit}>
           <h3>Phiếu ghi nhận chỉ số</h3>
-          <label>Căn hộ (ID căn hộ)</label>
+          <label>Tìm hoặc chọn mã căn hộ</label>
           <input
-            type="number"
-            min="1"
+            list="meter-apartment-options"
+            placeholder="Nhập mã căn hộ, ví dụ A101"
             required
-            value={form.apartment_id || ""}
-            onChange={(e) => setForm({ ...form, apartment_id: e.target.value })}
+            value={apartmentSearch}
+            onChange={(e) => {
+              const value = e.target.value;
+              setApartmentSearch(value);
+              const found = apartments.find(
+                (a) =>
+                  String(a.code).toLowerCase() === value.trim().toLowerCase(),
+              );
+              setForm({ ...form, apartment_id: found ? found.id : "" });
+            }}
           />
+          <datalist id="meter-apartment-options">
+            {apartments.map((a) => (
+              <option key={a.id} value={a.code}>
+                {a.building || ""} · Tầng {a.floor_no}
+              </option>
+            ))}
+          </datalist>
+          {form.apartment_id ? (
+            <small className="muted">Đã chọn căn hộ {apartmentSearch}.</small>
+          ) : (
+            <small className="muted">
+              Chọn đúng mã căn hộ trong danh sách gợi ý để hệ thống tự nhận
+              diện.
+            </small>
+          )}
           <label>Loại chỉ số</label>
           <select
             value={form.utility_type}
@@ -1459,7 +1517,7 @@ function Priority({ value }) {
     </span>
   );
 }
-function Table({ page, rows, user, act }) {
+function Table({ page, rows, user, act, onEdit }) {
   if (page === "announcements")
     return (
       <div className="cards">
@@ -1496,16 +1554,23 @@ function Table({ page, rows, user, act }) {
             <Package />
             <h3>{x.name}</h3>
             <p>{x.description}</p>
-            <small>
-              {x.location} · {x.category}
-            </small>
+            <small>{x.location || "Chưa cập nhật vị trí"}</small>
+            <Status value={x.status || "available"} />
             {user.role === "manager" && (
-              <button
-                className="reject"
-                onClick={() => act(`/amenities/${x.id}`, "DELETE")}
-              >
-                Xóa tiện ích
-              </button>
+              <div className="actions">
+                <button className="outline" onClick={() => onEdit?.(x)}>
+                  Chỉnh sửa
+                </button>
+                <button
+                  className="reject"
+                  onClick={() => {
+                    if (window.confirm("Bạn có chắc muốn xóa tiện ích này?"))
+                      act(`/amenities/${x.id}`, "DELETE");
+                  }}
+                >
+                  Xóa tiện ích
+                </button>
+              </div>
             )}
           </article>
         ))}
@@ -1656,7 +1721,7 @@ function Billing({ data, user, api, note, refresh, tab, setTab }) {
       api("/fees")
         .then(F)
         .catch(() => {});
-  }, []);
+  }, [tab, data, user.role]);
   const payNow = async () => {
     try {
       let d = await api(`/invoices/${pay.id}/pay`, {
@@ -2145,9 +2210,39 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
     </>
   );
 }
-function FormModal({ page, form, set, close, act }) {
+function FormModal({ page, form, set, close, act, api }) {
+  const [apartments, setApartments] = useState([]);
+  const [apartmentSearch, setApartmentSearch] = useState("");
+  useEffect(() => {
+    if (page === "billing" || page === "users" || page === "staff")
+      api("/apartments")
+        .then(setApartments)
+        .catch(() => {});
+  }, [page]);
+  useEffect(() => {
+    if (form.apartment_id && apartments.length) {
+      const match = apartments.find(
+        (a) => Number(a.id) === Number(form.apartment_id),
+      );
+      if (match) setApartmentSearch(match.code);
+    }
+  }, [form.apartment_id, apartments]);
   const save = async (e) => {
     e.preventDefault();
+    if (
+      page === "billing" &&
+      form.billing_mode === "manual" &&
+      !form.apartment_id
+    )
+      return window.alert("Hãy chọn mã căn hộ từ danh sách gợi ý.");
+    if (
+      (page === "users" || page === "staff") &&
+      apartmentSearch &&
+      !form.apartment_id
+    )
+      return window.alert(
+        "Hãy chọn đúng mã căn hộ từ danh sách gợi ý, hoặc xóa nội dung nếu không gán căn hộ.",
+      );
     if (page === "issues") {
       let fd = new FormData();
       Object.entries(form).forEach(([k, v]) => {
@@ -2161,8 +2256,20 @@ function FormModal({ page, form, set, close, act }) {
     else if (page === "apartments") await act("/apartments", "POST", form);
     else if (page === "announcements")
       await act("/announcements", "POST", form);
-    else if (page === "amenities") await act("/amenities", "POST", form);
-    else if (page === "billing") await act("/invoices/generate", "POST", form);
+    else if (page === "amenities")
+      await act(
+        form.id ? `/amenities/${form.id}` : "/amenities",
+        form.id ? "PUT" : "POST",
+        form,
+      );
+    else if (page === "billing")
+      await act(
+        form.billing_mode === "manual"
+          ? "/invoices/manual"
+          : "/invoices/generate",
+        "POST",
+        form,
+      );
     else if (page === "fees") await act("/fees", "POST", form);
   };
   const field = (k, t, type = "text", req = false) => (
@@ -2192,7 +2299,7 @@ function FormModal({ page, form, set, close, act }) {
               staff: "Thêm nhân viên kỹ thuật",
               apartments: "Thêm căn hộ",
               announcements: "Tạo thông báo",
-              amenities: "Thêm tiện ích",
+              amenities: form.id ? "Chỉnh sửa tiện ích" : "Thêm tiện ích",
               billing:
                 form.billing_mode === "manual"
                   ? "Tạo hóa đơn thủ công"
@@ -2247,7 +2354,28 @@ function FormModal({ page, form, set, close, act }) {
             ) : (
               <input type="hidden" value="technician" />
             )}
-            {field("apartment_id", "ID căn hộ (nếu có)", "number")}
+            <label>Tìm/chọn mã căn hộ (nếu có)</label>
+            <input
+              list="form-apartment-options"
+              placeholder="Ví dụ A101"
+              value={apartmentSearch}
+              onChange={(e) => {
+                const value = e.target.value;
+                setApartmentSearch(value);
+                const found = apartments.find(
+                  (a) =>
+                    String(a.code).toLowerCase() === value.trim().toLowerCase(),
+                );
+                set({ ...form, apartment_id: found ? found.id : "" });
+              }}
+            />
+            <datalist id="form-apartment-options">
+              {apartments.map((a) => (
+                <option key={a.id} value={a.code}>
+                  {a.building || ""} · Tầng {a.floor_no}
+                </option>
+              ))}
+            </datalist>
             {field("specialty", "Chuyên môn kỹ thuật")}
           </>
         )}
@@ -2273,21 +2401,25 @@ function FormModal({ page, form, set, close, act }) {
               value={form.content || ""}
               onChange={(e) => set({ ...form, content: e.target.value })}
             />
-            <label>Đối tượng nhận</label>
-            <select
-              onChange={(e) => set({ ...form, audience: e.target.value })}
-            >
-              <option value="all">Tất cả</option>
-              <option value="resident">Cư dân</option>
-              <option value="technician">Nhân viên kỹ thuật</option>
-            </select>
+            <p className="muted">
+              Thông báo được gửi đến tất cả tài khoản đang hoạt động theo cấu
+              trúc database hiện tại.
+            </p>
           </>
         )}
         {page === "amenities" && (
           <>
             {field("name", "Tên tiện ích", "text", true)}
-            {field("category", "Danh mục")}
             {field("location", "Vị trí")}
+            <label>Trạng thái</label>
+            <select
+              value={form.status || "available"}
+              onChange={(e) => set({ ...form, status: e.target.value })}
+            >
+              <option value="available">Đang hoạt động</option>
+              <option value="maintenance">Đang bảo trì</option>
+              <option value="unavailable">Tạm ngưng</option>
+            </select>
             <label>Mô tả</label>
             <textarea
               value={form.description || ""}
@@ -2319,7 +2451,30 @@ function FormModal({ page, form, set, close, act }) {
             </select>
             {form.billing_mode === "manual" ? (
               <>
-                {field("apartment_id", "ID căn hộ", "number", true)}
+                <label>Tìm/chọn mã căn hộ</label>
+                <input
+                  list="invoice-apartment-options"
+                  placeholder="Nhập mã căn hộ, ví dụ A101"
+                  required
+                  value={apartmentSearch}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setApartmentSearch(value);
+                    const found = apartments.find(
+                      (a) =>
+                        String(a.code).toLowerCase() ===
+                        value.trim().toLowerCase(),
+                    );
+                    set({ ...form, apartment_id: found ? found.id : "" });
+                  }}
+                />
+                <datalist id="invoice-apartment-options">
+                  {apartments.map((a) => (
+                    <option key={a.id} value={a.code}>
+                      {a.building || ""} · Tầng {a.floor_no}
+                    </option>
+                  ))}
+                </datalist>
                 {field("title", "Nội dung hóa đơn", "text", true)}
                 {field("amount", "Số tiền (VNĐ)", "number", true)}
                 {field("due_date", "Hạn thanh toán", "date", true)}

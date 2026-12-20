@@ -124,8 +124,27 @@ const safeUser = (u) =>
       }
     : null;
 const fail = (res, e) => {
-  console.error(e);
-  res.status(500).json({ message: "Có lỗi máy chủ. Vui lòng thử lại." });
+  console.error("[ResiHub API]", e);
+  if (e?.code === "ER_DUP_ENTRY")
+    return res
+      .status(409)
+      .json({
+        message:
+          "Dữ liệu đã tồn tại. Vui lòng kiểm tra mã, email hoặc số điện thoại.",
+      });
+  if (["ER_NO_REFERENCED_ROW_2", "ER_ROW_IS_REFERENCED_2"].includes(e?.code))
+    return res
+      .status(409)
+      .json({
+        message:
+          "Không thể thực hiện vì dữ liệu đang được liên kết với mục khác.",
+      });
+  res
+    .status(500)
+    .json({
+      message:
+        "Có lỗi máy chủ. Vui lòng thử lại hoặc kiểm tra nhật ký máy chủ.",
+    });
 };
 const csvCell = (value) =>
   '\"' + String(value ?? "").replace(/\"/g, '\"\"') + '\"';
@@ -488,12 +507,29 @@ app.patch("/api/users/:id/status", allow("manager"), async (req, res) => {
       return res.status(400).json({
         message: "Không thể tự thay đổi trạng thái tài khoản đang đăng nhập.",
       });
-    const r = await query("UPDATE users SET status=? WHERE id=?", [
+    const target = (
+      await query("SELECT id,role,apartment_id FROM users WHERE id=?", [
+        req.params.id,
+      ])
+    )[0];
+    if (!target)
+      return res.status(404).json({ message: "Không tìm thấy tài khoản." });
+    await query("UPDATE users SET status=? WHERE id=?", [
       status,
       req.params.id,
     ]);
-    if (!r.affectedRows)
-      return res.status(404).json({ message: "Không tìm thấy tài khoản." });
+    if (target.role === "resident" && target.apartment_id) {
+      const active = (
+        await query(
+          "SELECT COUNT(*) n FROM users WHERE apartment_id=? AND role='resident' AND status='active'",
+          [target.apartment_id],
+        )
+      )[0].n;
+      await query("UPDATE apartments SET status=? WHERE id=?", [
+        Number(active) > 0 ? "occupied" : "vacant",
+        target.apartment_id,
+      ]);
+    }
     res.json({ message: "Đã cập nhật trạng thái tài khoản." });
   } catch (e) {
     fail(res, e);
@@ -529,6 +565,10 @@ app.post("/api/users", allow("manager"), async (req, res) => {
         "INSERT INTO staff_profiles(user_id,position,department,hire_date) VALUES(?,?,?,CURDATE())",
         [r.insertId, specialty || "Nhân viên kỹ thuật", "Kỹ thuật"],
       );
+    if ((role || "resident") === "resident" && apartment_id)
+      await query("UPDATE apartments SET status='occupied' WHERE id=?", [
+        apartment_id,
+      ]);
     res.status(201).json({ message: "Đã tạo tài khoản." });
   } catch (e) {
     fail(res, e);
@@ -541,6 +581,13 @@ app.put("/api/users/:id", allow("manager"), async (req, res) => {
       return res
         .status(400)
         .json({ message: "Cần họ tên và email hoặc số điện thoại." });
+    const before = (
+      await query("SELECT id,role,apartment_id FROM users WHERE id=?", [
+        req.params.id,
+      ])
+    )[0];
+    if (!before)
+      return res.status(404).json({ message: "Không tìm thấy tài khoản." });
     const r = await query(
       "UPDATE users SET full_name=?,email=?,phone=?,apartment_id=? WHERE id=?",
       [
@@ -551,8 +598,22 @@ app.put("/api/users/:id", allow("manager"), async (req, res) => {
         req.params.id,
       ],
     );
-    if (!r.affectedRows)
-      return res.status(404).json({ message: "Không tìm thấy tài khoản." });
+    if (before.role === "resident") {
+      for (const aptId of new Set(
+        [before.apartment_id, apartment_id || null].filter(Boolean),
+      )) {
+        const active = (
+          await query(
+            "SELECT COUNT(*) n FROM users WHERE apartment_id=? AND role='resident' AND status='active'",
+            [aptId],
+          )
+        )[0].n;
+        await query("UPDATE apartments SET status=? WHERE id=?", [
+          Number(active) > 0 ? "occupied" : "vacant",
+          aptId,
+        ]);
+      }
+    }
     res.json({ message: "Đã cập nhật thông tin tài khoản." });
   } catch (e) {
     fail(res, e);
@@ -710,6 +771,38 @@ app.delete("/api/fees/:id", allow("manager"), async (req, res) => {
   }
 });
 app.post("/api/invoices/generate", allow("manager"), async (req, res) => {
+  if (req.body?.billing_mode === "manual") {
+    const { apartment_id, title, amount, due_date } = req.body;
+    const n = Number(amount);
+    if (
+      !apartment_id ||
+      !String(title || "").trim() ||
+      !Number.isFinite(n) ||
+      n <= 0 ||
+      !due_date ||
+      Number.isNaN(Date.parse(due_date))
+    )
+      return res
+        .status(400)
+        .json({
+          message:
+            "Nhập căn hộ, nội dung, số tiền lớn hơn 0 và hạn thanh toán hợp lệ.",
+        });
+    try {
+      const apt = (
+        await query("SELECT id FROM apartments WHERE id=?", [apartment_id])
+      )[0];
+      if (!apt)
+        return res.status(404).json({ message: "Không tìm thấy căn hộ." });
+      await query(
+        "INSERT INTO invoices(apartment_id,title,amount,due_date,status) VALUES(?,?,?,?, 'unpaid')",
+        [apartment_id, String(title).trim(), n, due_date],
+      );
+      return res.status(201).json({ message: "Đã tạo hóa đơn thủ công." });
+    } catch (e) {
+      return fail(res, e);
+    }
+  }
   const c = await pool.getConnection();
   try {
     const { period, due_date } = req.body;
@@ -1140,6 +1233,230 @@ app.patch("/api/issue-costs/:id/review", allow("manager"), async (req, res) => {
     fail(res, e);
   } finally {
     c.release();
+  }
+});
+
+// Tiện ích & dịch vụ: dùng đúng các cột hiện có trong bảng amenities.
+app.get("/api/amenities", auth, async (req, res) => {
+  try {
+    const rows = await query(
+      "SELECT id,name,description,location,status,created_at FROM amenities ORDER BY id DESC",
+    );
+    res.json(rows);
+  } catch (e) {
+    fail(res, e);
+  }
+});
+app.post("/api/amenities", allow("manager"), async (req, res) => {
+  try {
+    const { name, description, location, status } = req.body;
+    if (!String(name || "").trim())
+      return res.status(400).json({ message: "Vui lòng nhập tên tiện ích." });
+    const valid = ["available", "maintenance", "unavailable"].includes(status)
+      ? status
+      : "available";
+    const r = await query(
+      "INSERT INTO amenities(name,description,location,status) VALUES(?,?,?,?)",
+      [String(name).trim(), description || null, location || null, valid],
+    );
+    res.status(201).json({ message: "Đã thêm tiện ích.", id: r.insertId });
+  } catch (e) {
+    fail(res, e);
+  }
+});
+app.put("/api/amenities/:id", allow("manager"), async (req, res) => {
+  try {
+    const { name, description, location, status } = req.body;
+    if (!String(name || "").trim())
+      return res.status(400).json({ message: "Vui lòng nhập tên tiện ích." });
+    if (!["available", "maintenance", "unavailable"].includes(status))
+      return res
+        .status(400)
+        .json({ message: "Trạng thái tiện ích không hợp lệ." });
+    const r = await query(
+      "UPDATE amenities SET name=?,description=?,location=?,status=? WHERE id=?",
+      [
+        String(name).trim(),
+        description || null,
+        location || null,
+        status,
+        req.params.id,
+      ],
+    );
+    if (!r.affectedRows)
+      return res.status(404).json({ message: "Không tìm thấy tiện ích." });
+    res.json({ message: "Đã cập nhật tiện ích." });
+  } catch (e) {
+    fail(res, e);
+  }
+});
+app.delete("/api/amenities/:id", allow("manager"), async (req, res) => {
+  try {
+    const r = await query("DELETE FROM amenities WHERE id=?", [req.params.id]);
+    if (!r.affectedRows)
+      return res.status(404).json({ message: "Không tìm thấy tiện ích." });
+    res.json({ message: "Đã xóa tiện ích." });
+  } catch (e) {
+    fail(res, e);
+  }
+});
+
+// Thông báo: schema hiện tại lưu author_id và status, chưa có cột audience.
+app.get("/api/announcements", auth, async (req, res) => {
+  try {
+    const rows = await query(
+      "SELECT a.id,a.title,a.content,a.author_id,a.status,a.created_at,(r.id IS NOT NULL) is_read FROM announcements a LEFT JOIN announcement_reads r ON r.announcement_id=a.id AND r.user_id=? WHERE a.status='published' ORDER BY a.id DESC",
+      [req.user.id],
+    );
+    res.json(rows);
+  } catch (e) {
+    fail(res, e);
+  }
+});
+app.post("/api/announcements", allow("manager"), async (req, res) => {
+  try {
+    const { title, content } = req.body;
+    if (!String(title || "").trim() || !String(content || "").trim())
+      return res
+        .status(400)
+        .json({ message: "Vui lòng nhập tiêu đề và nội dung thông báo." });
+    const r = await query(
+      "INSERT INTO announcements(title,content,author_id,status) VALUES(?,?,?,'published')",
+      [String(title).trim(), String(content).trim(), req.user.id],
+    );
+    res.status(201).json({ message: "Đã đăng thông báo.", id: r.insertId });
+  } catch (e) {
+    fail(res, e);
+  }
+});
+app.delete("/api/announcements/:id", allow("manager"), async (req, res) => {
+  try {
+    const r = await query("DELETE FROM announcements WHERE id=?", [
+      req.params.id,
+    ]);
+    if (!r.affectedRows)
+      return res.status(404).json({ message: "Không tìm thấy thông báo." });
+    res.json({ message: "Đã xóa thông báo." });
+  } catch (e) {
+    fail(res, e);
+  }
+});
+app.patch("/api/announcements/:id/read", auth, async (req, res) => {
+  try {
+    const a = (
+      await query(
+        "SELECT id FROM announcements WHERE id=? AND status='published'",
+        [req.params.id],
+      )
+    )[0];
+    if (!a)
+      return res.status(404).json({ message: "Không tìm thấy thông báo." });
+    const read = (
+      await query(
+        "SELECT id FROM announcement_reads WHERE announcement_id=? AND user_id=? LIMIT 1",
+        [a.id, req.user.id],
+      )
+    )[0];
+    if (!read)
+      await query(
+        "INSERT INTO announcement_reads(announcement_id,user_id) VALUES(?,?)",
+        [a.id, req.user.id],
+      );
+    res.json({ message: "Đã đánh dấu thông báo đã đọc." });
+  } catch (e) {
+    fail(res, e);
+  }
+});
+
+// Chỉ số điện/nước: API nhận cả tên trường cũ từ giao diện và tên cột chuẩn DB.
+app.get(
+  "/api/meter-readings",
+  allow("manager", "technician"),
+  async (req, res) => {
+    try {
+      let sql =
+        "SELECT m.*,a.code apartment_code,u.full_name technician_name,m.meter_type utility_type,DATE_FORMAT(m.reading_date,'%m/%Y') period,m.old_value start_reading,m.new_value end_reading,(m.new_value-m.old_value) usage,m.note notes FROM meter_readings m JOIN apartments a ON a.id=m.apartment_id LEFT JOIN users u ON u.id=m.user_id";
+      const params = [];
+      if (req.user.role === "technician") {
+        sql += " WHERE m.user_id=?";
+        params.push(req.user.id);
+      }
+      sql += " ORDER BY m.reading_date DESC,m.id DESC";
+      res.json(await query(sql, params));
+    } catch (e) {
+      fail(res, e);
+    }
+  },
+);
+app.post("/api/meter-readings", allow("technician"), async (req, res) => {
+  try {
+    const apartmentId = Number(req.body.apartment_id);
+    const meterType = req.body.meter_type || req.body.utility_type;
+    const oldValue = Number(req.body.old_value ?? req.body.start_reading);
+    const newValue = Number(req.body.new_value ?? req.body.end_reading);
+    const period = String(req.body.period || "").trim();
+    const note = req.body.note ?? req.body.notes ?? null;
+    const match = period.match(/^(0[1-9]|1[0-2])\/(\d{4})$/);
+    if (!Number.isInteger(apartmentId) || apartmentId < 1)
+      return res
+        .status(400)
+        .json({ message: "Vui lòng chọn mã căn hộ hợp lệ." });
+    if (!["electricity", "water"].includes(meterType))
+      return res.status(400).json({ message: "Loại chỉ số không hợp lệ." });
+    if (!match)
+      return res
+        .status(400)
+        .json({ message: "Kỳ ghi nhận phải theo định dạng MM/YYYY." });
+    if (
+      !Number.isFinite(oldValue) ||
+      !Number.isFinite(newValue) ||
+      oldValue < 0 ||
+      newValue < oldValue
+    )
+      return res
+        .status(400)
+        .json({
+          message: "Chỉ số cuối kỳ phải lớn hơn hoặc bằng chỉ số đầu kỳ.",
+        });
+    const apartment = (
+      await query("SELECT id FROM apartments WHERE id=?", [apartmentId])
+    )[0];
+    if (!apartment)
+      return res
+        .status(404)
+        .json({ message: "Không tìm thấy căn hộ đã chọn." });
+    const readingDate = `${match[2]}-${match[1]}-01`;
+    const exists = (
+      await query(
+        "SELECT id FROM meter_readings WHERE apartment_id=? AND meter_type=? AND DATE_FORMAT(reading_date,'%m/%Y')=? LIMIT 1",
+        [apartmentId, meterType, period],
+      )
+    )[0];
+    if (exists)
+      return res
+        .status(409)
+        .json({ message: "Căn hộ đã có chỉ số loại này trong kỳ đã chọn." });
+    const r = await query(
+      "INSERT INTO meter_readings(apartment_id,user_id,meter_type,old_value,new_value,reading_date,note) VALUES(?,?,?,?,?,?,?)",
+      [
+        apartmentId,
+        req.user.id,
+        meterType,
+        oldValue,
+        newValue,
+        readingDate,
+        note,
+      ],
+    );
+    res
+      .status(201)
+      .json({
+        message: "Đã lưu chỉ số điện/nước.",
+        id: r.insertId,
+        usage: newValue - oldValue,
+      });
+  } catch (e) {
+    fail(res, e);
   }
 });
 
