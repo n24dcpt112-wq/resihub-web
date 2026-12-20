@@ -38,23 +38,72 @@ import {
   CartesianGrid,
 } from "recharts";
 // Set VITE_API_URL to the deployed API base, e.g. https://your-api.onrender.com/api
-const API = (import.meta.env.VITE_API_URL || "http://localhost:4000/api").replace(/\/$/, "");
+const API = (
+  import.meta.env.VITE_API_URL || "http://localhost:4000/api"
+).replace(/\/$/, "");
 // Public backend origin is used only for displaying uploaded images.
-const API_ORIGIN = (import.meta.env.VITE_API_ORIGIN || API.replace(/\/api$/, "")).replace(/\/$/, "");
+const API_ORIGIN = (
+  import.meta.env.VITE_API_ORIGIN || API.replace(/\/api$/, "")
+).replace(/\/$/, "");
 const printInvoice = (invoice) => {
-  const esc = (v) => String(v ?? "—").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const esc = (v) =>
+    String(v ?? "—").replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c],
+    );
   let details = invoice.details;
-  if (typeof details === "string") { try { details = JSON.parse(details); } catch { details = []; } }
-  const lines = Array.isArray(details) ? details.map((d) => `<tr><td>${esc(d.name)}</td><td>${esc(money(d.amount))}</td></tr>`).join("") : "";
+  if (typeof details === "string") {
+    try {
+      details = JSON.parse(details);
+    } catch {
+      details = [];
+    }
+  }
+  const lines = Array.isArray(details)
+    ? details
+        .map(
+          (d) =>
+            `<tr><td>${esc(d.name)}</td><td>${esc(money(d.amount))}</td></tr>`,
+        )
+        .join("")
+    : "";
   const w = window.open("", "_blank", "width=820,height=900");
-  if (!w) return window.alert("Trình duyệt đang chặn cửa sổ in. Hãy cho phép popup rồi thử lại.");
-  w.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${esc(invoice.invoice_code)}</title><style>body{font:14px Arial,sans-serif;color:#243447;padding:40px;max-width:760px;margin:auto}h1{color:#183B5B;font-size:24px}small{color:#64748b}table{width:100%;border-collapse:collapse;margin:24px 0}td,th{padding:12px;border-bottom:1px solid #dbe4ed;text-align:left}.total{font-size:22px;font-weight:bold;color:#286AA8;text-align:right}.foot{margin-top:50px;color:#64748b;font-size:12px}@media print{button{display:none}}</style></head><body><h1>RESIHUB</h1><small>PHIẾU THÔNG BÁO THANH TOÁN</small><hr><h2>${esc(invoice.invoice_code)}</h2><p>Kỳ thanh toán: <b>${esc(invoice.period)}</b></p><p>Căn hộ: <b>${esc(invoice.apartment_code)}</b></p><p>Hạn thanh toán: <b>${esc(dt(invoice.due_date))}</b></p><table><thead><tr><th>Nội dung</th><th>Thành tiền</th></tr></thead><tbody>${lines}</tbody></table><p class="total">Tổng cộng: ${esc(money(invoice.amount))}</p><p>Trạng thái: ${esc(labels[invoice.status] || invoice.status)}</p><div class="foot">Tài liệu được tạo từ hệ thống ResiHub.</div><button onclick="window.print()">In / Lưu PDF</button><script>window.onload=()=>setTimeout(()=>window.print(),300)</script></body></html>`);
+  if (!w)
+    return window.alert(
+      "Trình duyệt đang chặn cửa sổ in. Hãy cho phép popup rồi thử lại.",
+    );
+  w.document.write(
+    `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${esc(invoice.invoice_code)}</title><style>body{font:14px Arial,sans-serif;color:#243447;padding:40px;max-width:760px;margin:auto}h1{color:#183B5B;font-size:24px}small{color:#64748b}table{width:100%;border-collapse:collapse;margin:24px 0}td,th{padding:12px;border-bottom:1px solid #dbe4ed;text-align:left}.total{font-size:22px;font-weight:bold;color:#286AA8;text-align:right}.foot{margin-top:50px;color:#64748b;font-size:12px}@media print{button{display:none}}</style></head><body><h1>RESIHUB</h1><small>PHIẾU THÔNG BÁO THANH TOÁN</small><hr><h2>${esc(invoice.invoice_code)}</h2><p>Kỳ thanh toán: <b>${esc(invoice.period)}</b></p><p>Căn hộ: <b>${esc(invoice.apartment_code)}</b></p><p>Hạn thanh toán: <b>${esc(dt(invoice.due_date))}</b></p><table><thead><tr><th>Nội dung</th><th>Thành tiền</th></tr></thead><tbody>${lines}</tbody></table><p class="total">Tổng cộng: ${esc(money(invoice.amount))}</p><p>Trạng thái: ${esc(labels[invoice.status] || invoice.status)}</p><div class="foot">Tài liệu được tạo từ hệ thống ResiHub.</div><button onclick="window.print()">In / Lưu PDF</button><script>window.onload=()=>setTimeout(()=>window.print(),300)</script></body></html>`,
+  );
   w.document.close();
 };
 const downloadCsv = async (path, filename) => {
-  const response = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${localStorage.rh_token || ""}` } });
-  if (!response.ok) { let message = "Không thể tải tệp."; try { message = (await response.json()).message || message; } catch {} throw new Error(message); }
-  const blob = await response.blob(); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  const response = await fetch(`${API}${path}`, {
+    headers: { Authorization: `Bearer ${localStorage.rh_token || ""}` },
+  });
+  if (!response.ok) {
+    let message = "Không thể tải tệp.";
+    try {
+      message = (await response.json()).message || message;
+    } catch {}
+    throw new Error(message);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 };
 const money = (n) =>
   new Intl.NumberFormat("vi-VN", {
@@ -65,6 +114,7 @@ const money = (n) =>
 const dt = (d) => (d ? new Date(d).toLocaleDateString("vi-VN") : "—");
 const labels = {
   pending: "Chờ tiếp nhận",
+  processing: "Đang xử lý",
   accepted: "Đã tiếp nhận",
   in_progress: "Đang xử lý",
   completed: "Hoàn thành",
@@ -151,10 +201,19 @@ export default function App() {
     P("overview");
   };
   useEffect(() => {
-    if (!token) { CS(false); return; }
-    api("/auth/me").then((d) => U(d.user)).catch(() => logout()).finally(() => CS(false));
+    if (!token) {
+      CS(false);
+      return;
+    }
+    api("/auth/me")
+      .then((d) => U(d.user))
+      .catch(() => logout())
+      .finally(() => CS(false));
   }, []);
-  if (checkingSession) return <div className="session-loading">Đang kiểm tra phiên đăng nhập…</div>;
+  if (checkingSession)
+    return (
+      <div className="session-loading">Đang kiểm tra phiên đăng nhập…</div>
+    );
   if (!token || !user)
     return <Auth api={api} login={login} note={note} toast={toast} />;
   return (
@@ -232,14 +291,89 @@ export default function App() {
   );
 }
 function BuildingsArt() {
-  return <svg className="buildings-art" viewBox="0 0 420 250" role="img" aria-label="Minh họa các tòa nhà khu dân cư">
-    <ellipse cx="210" cy="224" rx="190" ry="17" fill="#b9d7ed" opacity=".55"/>
-    <path d="M20 214h380" stroke="#9bbbd4" strokeWidth="2"/>
-    <g transform="translate(28 58)"><path d="M0 42 62 8l62 34v112H0z" fill="#fff" stroke="#315f88" strokeWidth="3"/><path d="M0 42 62 8v146H0z" fill="#dcecf8"/><path d="M62 8v146h62V42z" fill="#f7fbff"/><path d="M-5 42 62 4l67 38" fill="none" stroke="#315f88" strokeWidth="5"/><g fill="#5c9dca"><path d="M14 56h17v20H14zM43 56h17v20H43zM76 56h17v20H76zM103 56h12v20h-12zM14 91h17v20H14zM43 91h17v20H43zM76 91h17v20H76zM103 91h12v20h-12z"/></g><path d="M48 119h27v35H48z" fill="#286aa8"/></g>
-    <g transform="translate(151 16)"><path d="M0 46 65 8l66 38v178H0z" fill="#fff" stroke="#315f88" strokeWidth="3"/><path d="M0 46 65 8v216H0z" fill="#e4f1fa"/><path d="M65 8v216h66V46z" fill="#f9fcff"/><path d="M-5 46 65 4l71 42" fill="none" stroke="#315f88" strokeWidth="5"/><g fill="#5c9dca"><path d="M15 61h18v22H15zM45 61h18v22H45zM78 61h18v22H78zM108 61h14v22h-14zM15 99h18v22H15zM45 99h18v22H45zM78 99h18v22H78zM108 99h14v22h-14zM15 137h18v22H15zM45 137h18v22H45zM78 137h18v22H78zM108 137h14v22h-14z"/></g><path d="M51 177h29v47H51z" fill="#286aa8"/></g>
-    <g transform="translate(292 70)"><path d="M0 34 48 7l49 27v122H0z" fill="#fff" stroke="#315f88" strokeWidth="3"/><path d="M0 34 48 7v149H0z" fill="#dcecf8"/><path d="M48 7v149h49V34z" fill="#f7fbff"/><path d="M-5 34 48 3l54 31" fill="none" stroke="#315f88" strokeWidth="5"/><g fill="#5c9dca"><path d="M12 48h14v18H12zM36 48h14v18H36zM62 48h14v18H62zM12 81h14v18H12zM36 81h14v18H36zM62 81h14v18H62zM12 114h14v18H12zM36 114h14v18H36zM62 114h14v18H62z"/></g></g>
-    <g fill="#70a98b"><circle cx="24" cy="203" r="12"/><path d="M24 203v20" stroke="#547c69" strokeWidth="4"/><circle cx="385" cy="205" r="13"/><path d="M385 205v18" stroke="#547c69" strokeWidth="4"/></g>
-  </svg>;
+  return (
+    <svg
+      className="buildings-art"
+      viewBox="0 0 420 250"
+      role="img"
+      aria-label="Minh họa các tòa nhà khu dân cư"
+    >
+      <ellipse
+        cx="210"
+        cy="224"
+        rx="190"
+        ry="17"
+        fill="#b9d7ed"
+        opacity=".55"
+      />
+      <path d="M20 214h380" stroke="#9bbbd4" strokeWidth="2" />
+      <g transform="translate(28 58)">
+        <path
+          d="M0 42 62 8l62 34v112H0z"
+          fill="#fff"
+          stroke="#315f88"
+          strokeWidth="3"
+        />
+        <path d="M0 42 62 8v146H0z" fill="#dcecf8" />
+        <path d="M62 8v146h62V42z" fill="#f7fbff" />
+        <path
+          d="M-5 42 62 4l67 38"
+          fill="none"
+          stroke="#315f88"
+          strokeWidth="5"
+        />
+        <g fill="#5c9dca">
+          <path d="M14 56h17v20H14zM43 56h17v20H43zM76 56h17v20H76zM103 56h12v20h-12zM14 91h17v20H14zM43 91h17v20H43zM76 91h17v20H76zM103 91h12v20h-12z" />
+        </g>
+        <path d="M48 119h27v35H48z" fill="#286aa8" />
+      </g>
+      <g transform="translate(151 16)">
+        <path
+          d="M0 46 65 8l66 38v178H0z"
+          fill="#fff"
+          stroke="#315f88"
+          strokeWidth="3"
+        />
+        <path d="M0 46 65 8v216H0z" fill="#e4f1fa" />
+        <path d="M65 8v216h66V46z" fill="#f9fcff" />
+        <path
+          d="M-5 46 65 4l71 42"
+          fill="none"
+          stroke="#315f88"
+          strokeWidth="5"
+        />
+        <g fill="#5c9dca">
+          <path d="M15 61h18v22H15zM45 61h18v22H45zM78 61h18v22H78zM108 61h14v22h-14zM15 99h18v22H15zM45 99h18v22H45zM78 99h18v22H78zM108 99h14v22h-14zM15 137h18v22H15zM45 137h18v22H45zM78 137h18v22H78zM108 137h14v22h-14z" />
+        </g>
+        <path d="M51 177h29v47H51z" fill="#286aa8" />
+      </g>
+      <g transform="translate(292 70)">
+        <path
+          d="M0 34 48 7l49 27v122H0z"
+          fill="#fff"
+          stroke="#315f88"
+          strokeWidth="3"
+        />
+        <path d="M0 34 48 7v149H0z" fill="#dcecf8" />
+        <path d="M48 7v149h49V34z" fill="#f7fbff" />
+        <path
+          d="M-5 34 48 3l54 31"
+          fill="none"
+          stroke="#315f88"
+          strokeWidth="5"
+        />
+        <g fill="#5c9dca">
+          <path d="M12 48h14v18H12zM36 48h14v18H36zM62 48h14v18H62zM12 81h14v18H12zM36 81h14v18H36zM62 81h14v18H62zM12 114h14v18H12zM36 114h14v18H36zM62 114h14v18H62z" />
+        </g>
+      </g>
+      <g fill="#70a98b">
+        <circle cx="24" cy="203" r="12" />
+        <path d="M24 203v20" stroke="#547c69" strokeWidth="4" />
+        <circle cx="385" cy="205" r="13" />
+        <path d="M385 205v18" stroke="#547c69" strokeWidth="4" />
+      </g>
+    </svg>
+  );
 }
 
 function Auth({ api, login, note, toast }) {
@@ -248,18 +382,44 @@ function Auth({ api, login, note, toast }) {
     [pw, W] = useState(""),
     [f, F] = useState({});
   const [busy, B] = useState(false);
-  const [otpCode, OC] = useState(""), [otpTicket, OT] = useState(""), [otpDemo, OD] = useState(""), [otpSent, OS] = useState(false);
+  const [otpCode, OC] = useState(""),
+    [otpTicket, OT] = useState(""),
+    [otpDemo, OD] = useState(""),
+    [otpSent, OS] = useState(false);
   const contact = String(f.email || f.phone || "").trim();
   const requestOtp = async () => {
-    if (!contact) return note("Nhập email hoặc số điện thoại trước khi lấy OTP.");
+    if (!contact)
+      return note("Nhập email hoặc số điện thoại trước khi lấy OTP.");
     B(true);
-    try { const d = await api("/auth/otp/request", { method: "POST", body: JSON.stringify({ destination: contact }) }); OD(d.demo_code || ""); OS(true); OT(""); note(d.message); }
-    catch (e) { note(e.message); } finally { B(false); }
+    try {
+      const d = await api("/auth/otp/request", {
+        method: "POST",
+        body: JSON.stringify({ destination: contact }),
+      });
+      OD(d.demo_code || "");
+      OS(true);
+      OT("");
+      note(d.message);
+    } catch (e) {
+      note(e.message);
+    } finally {
+      B(false);
+    }
   };
   const verifyOtp = async () => {
     B(true);
-    try { const d = await api("/auth/otp/verify", { method: "POST", body: JSON.stringify({ destination: contact, code: otpCode }) }); OT(d.otp_ticket); note(d.message); }
-    catch (e) { note(e.message); } finally { B(false); }
+    try {
+      const d = await api("/auth/otp/verify", {
+        method: "POST",
+        body: JSON.stringify({ destination: contact, code: otpCode }),
+      });
+      OT(d.otp_ticket);
+      note(d.message);
+    } catch (e) {
+      note(e.message);
+    } finally {
+      B(false);
+    }
   };
   const submit = async (e) => {
     e.preventDefault();
@@ -267,10 +427,15 @@ function Auth({ api, login, note, toast }) {
     try {
       if (mode === "login") await login(id, pw);
       else {
-        if (!String(f.email || "").trim() && !String(f.phone || "").trim()) throw Error("Vui lòng nhập email hoặc số điện thoại.");
+        if (!String(f.email || "").trim() && !String(f.phone || "").trim())
+          throw Error("Vui lòng nhập email hoặc số điện thoại.");
         if (!otpTicket) throw Error("Vui lòng xác thực OTP trước khi đăng ký.");
-        let d = await api("/auth/register", { method: "POST", body: JSON.stringify({ ...f, otp_ticket: otpTicket }) });
-        note(d.message); S("login");
+        let d = await api("/auth/register", {
+          method: "POST",
+          body: JSON.stringify({ ...f, otp_ticket: otpTicket }),
+        });
+        note(d.message);
+        S("login");
       }
     } catch (e) {
       note(e.message);
@@ -279,7 +444,9 @@ function Auth({ api, login, note, toast }) {
     }
   };
   return (
-    <div className={`auth ${mode === "welcome" ? "auth-welcome" : mode === "login" ? "auth-login" : "auth-register"}`}>
+    <div
+      className={`auth ${mode === "welcome" ? "auth-welcome" : mode === "login" ? "auth-login" : "auth-register"}`}
+    >
       <div className="auth-left">
         <div className="brand">
           <span className="brand-icon">R</span>
@@ -307,20 +474,99 @@ function Auth({ api, login, note, toast }) {
         </div>
       </div>
       <div className="auth-right">
-        {mode === "welcome" && <section className="welcome-hero">
-          <div><small>NỀN TẢNG QUẢN LÝ CƯ DÂN THÔNG MINH</small><h1>Chào mừng bạn đến với<br/><strong>HỆ THỐNG RESIHUB</strong></h1><p>Nền tảng kết nối cư dân, ban quản lý và nhân viên.<br/>Cùng xây dựng môi trường sống hiện đại, tiện nghi.</p><div className="hero-tags"><span>01 · Cư dân & căn hộ</span><span>02 · Phí dịch vụ</span><span>03 · Sự cố & bảo trì</span></div></div>
-          <BuildingsArt />
-        </section>}
+        {mode === "welcome" && (
+          <section className="welcome-hero">
+            <div>
+              <small>NỀN TẢNG QUẢN LÝ CƯ DÂN THÔNG MINH</small>
+              <h1>
+                Chào mừng bạn đến với
+                <br />
+                <strong>HỆ THỐNG RESIHUB</strong>
+              </h1>
+              <p>
+                Nền tảng kết nối cư dân, ban quản lý và nhân viên.
+                <br />
+                Cùng xây dựng môi trường sống hiện đại, tiện nghi.
+              </p>
+              <div className="hero-tags">
+                <span>01 · Cư dân & căn hộ</span>
+                <span>02 · Phí dịch vụ</span>
+                <span>03 · Sự cố & bảo trì</span>
+              </div>
+            </div>
+            <BuildingsArt />
+          </section>
+        )}
         <form onSubmit={submit}>
-          {mode !== "welcome" && <><small className="eyebrow">XIN CHÀO BẠN</small>
-          <h2>{mode === "login" ? "Đăng nhập ResiHub" : "Tạo tài khoản cư dân"}</h2>
-          <p className="muted">{mode === "login" ? "Đăng nhập bằng email hoặc số điện thoại đã đăng ký." : "Tạo tài khoản để kết nối với khu dân cư. Tài khoản mới cần Ban quản lý phê duyệt."}</p></>}
+          {mode !== "welcome" && (
+            <>
+              <small className="eyebrow">XIN CHÀO BẠN</small>
+              <h2>
+                {mode === "login"
+                  ? "Đăng nhập ResiHub"
+                  : "Tạo tài khoản cư dân"}
+              </h2>
+              <p className="muted">
+                {mode === "login"
+                  ? "Đăng nhập bằng email hoặc số điện thoại đã đăng ký."
+                  : "Tạo tài khoản để kết nối với khu dân cư. Tài khoản mới cần Ban quản lý phê duyệt."}
+              </p>
+            </>
+          )}
           {mode === "welcome" ? (
-            <><div className="role-section-title"><h2>Bạn sẽ truy cập với vai trò nào?</h2><p>Chọn vai trò phù hợp để tiếp tục sử dụng hệ thống ResiHub.</p></div><div className="role-cards">
-              {[ ["01", "Cư dân", "Tra cứu phí, gửi phản ánh và nhận thông báo."], ["02", "Ban quản lý", "Quản lý cư dân, căn hộ và vận hành khu dân cư."], ["03", "Nhân viên kỹ thuật", "Tiếp nhận và cập nhật tiến độ công việc."] ].map(([n, title, desc]) => <button type="button" className="role-card" key={n} onClick={() => S("login")}><small>{n} / RESIHUB</small><b>{title}</b><span>{desc}</span><strong>Tiếp tục →</strong></button>)}
-              <button type="button" className="primary block" onClick={() => S("login")}>Đăng nhập hệ thống</button>
-              <button type="button" className="outline block" onClick={() => S("register")}>Đăng ký tài khoản cư dân</button>
-            </div></>
+            <>
+              <div className="role-section-title">
+                <h2>Bạn sẽ truy cập với vai trò nào?</h2>
+                <p>
+                  Chọn vai trò phù hợp để tiếp tục sử dụng hệ thống ResiHub.
+                </p>
+              </div>
+              <div className="role-cards">
+                {[
+                  [
+                    "01",
+                    "Cư dân",
+                    "Tra cứu phí, gửi phản ánh và nhận thông báo.",
+                  ],
+                  [
+                    "02",
+                    "Ban quản lý",
+                    "Quản lý cư dân, căn hộ và vận hành khu dân cư.",
+                  ],
+                  [
+                    "03",
+                    "Nhân viên kỹ thuật",
+                    "Tiếp nhận và cập nhật tiến độ công việc.",
+                  ],
+                ].map(([n, title, desc]) => (
+                  <button
+                    type="button"
+                    className="role-card"
+                    key={n}
+                    onClick={() => S("login")}
+                  >
+                    <small>{n} / RESIHUB</small>
+                    <b>{title}</b>
+                    <span>{desc}</span>
+                    <strong>Tiếp tục →</strong>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="primary block"
+                  onClick={() => S("login")}
+                >
+                  Đăng nhập hệ thống
+                </button>
+                <button
+                  type="button"
+                  className="outline block"
+                  onClick={() => S("register")}
+                >
+                  Đăng ký tài khoản cư dân
+                </button>
+              </div>
+            </>
           ) : mode === "login" ? (
             <>
               <label>Email hoặc số điện thoại</label>
@@ -343,27 +589,88 @@ function Auth({ api, login, note, toast }) {
                 ["password", "Mật khẩu (tối thiểu 8 ký tự)"],
               ].map(([k, t]) => (
                 <React.Fragment key={k}>
-                  <label>{t}{["email", "phone", "apartment_code"].includes(k) ? " (không bắt buộc)" : ""}</label>
+                  <label>
+                    {t}
+                    {["email", "phone", "apartment_code"].includes(k)
+                      ? " (không bắt buộc)"
+                      : ""}
+                  </label>
                   <input
-                    required={!(["email", "phone", "apartment_code"].includes(k))}
-                    onChange={(e) => { F({ ...f, [k]: e.target.value }); if (k === "email" || k === "phone") { OT(""); OS(false); OD(""); OC(""); } }}
+                    required={!["email", "phone", "apartment_code"].includes(k)}
+                    onChange={(e) => {
+                      F({ ...f, [k]: e.target.value });
+                      if (k === "email" || k === "phone") {
+                        OT("");
+                        OS(false);
+                        OD("");
+                        OC("");
+                      }
+                    }}
                     minLength={k === "password" ? 8 : undefined}
-                    type={k === "password" ? "password" : k === "email" ? "email" : "text"}
+                    type={
+                      k === "password"
+                        ? "password"
+                        : k === "email"
+                          ? "email"
+                          : "text"
+                    }
                     value={f[k] || ""}
                   />
                 </React.Fragment>
               ))}
-              <button type="button" className="outline block" disabled={busy || !contact} onClick={requestOtp}>{otpSent ? "Gửi lại mã OTP" : "Nhận mã OTP mô phỏng"}</button>
-              {otpSent && <div className="otp-demo"><small>Mã OTP dùng trong bản mô phỏng: <b>{otpDemo}</b> (hết hạn sau 5 phút)</small><label>Nhập mã OTP</label><input inputMode="numeric" maxLength={6} value={otpCode} onChange={(e) => OC(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="6 chữ số"/><button type="button" className="outline block" disabled={busy || otpCode.length !== 6} onClick={verifyOtp}>Xác thực OTP</button>{otpTicket && <small className="success-text">Đã xác thực thông tin liên hệ.</small>}</div>}
+              <button
+                type="button"
+                className="outline block"
+                disabled={busy || !contact}
+                onClick={requestOtp}
+              >
+                {otpSent ? "Gửi lại mã OTP" : "Nhận mã OTP mô phỏng"}
+              </button>
+              {otpSent && (
+                <div className="otp-demo">
+                  <small>
+                    Mã OTP dùng trong bản mô phỏng: <b>{otpDemo}</b> (hết hạn
+                    sau 5 phút)
+                  </small>
+                  <label>Nhập mã OTP</label>
+                  <input
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={(e) =>
+                      OC(e.target.value.replace(/\D/g, "").slice(0, 6))
+                    }
+                    placeholder="6 chữ số"
+                  />
+                  <button
+                    type="button"
+                    className="outline block"
+                    disabled={busy || otpCode.length !== 6}
+                    onClick={verifyOtp}
+                  >
+                    Xác thực OTP
+                  </button>
+                  {otpTicket && (
+                    <small className="success-text">
+                      Đã xác thực thông tin liên hệ.
+                    </small>
+                  )}
+                </div>
+              )}
             </>
           )}
-          {mode !== "welcome" && <button className="primary block" disabled={busy || (mode === "register" && !otpTicket)}>
-            {busy
-              ? "Đang xử lý..."
-              : mode === "login"
-                ? "Đăng nhập"
-                : "Tạo tài khoản"}
-          </button>}
+          {mode !== "welcome" && (
+            <button
+              className="primary block"
+              disabled={busy || (mode === "register" && !otpTicket)}
+            >
+              {busy
+                ? "Đang xử lý..."
+                : mode === "login"
+                  ? "Đăng nhập"
+                  : "Tạo tài khoản"}
+            </button>
+          )}
           {mode === "login" && (
             <div className="demo">
               <b>Tài khoản demo</b>
@@ -372,16 +679,38 @@ function Auth({ api, login, note, toast }) {
               <span>cudan@resihub.vn / Resident@123</span>
             </div>
           )}
-          {mode !== "welcome" && <p className="switch">
-            {mode === "login" ? "Chưa có tài khoản?" : "Đã có tài khoản?"}{" "}
+          {mode !== "welcome" && (
+            <p className="switch">
+              {mode === "login" ? "Chưa có tài khoản?" : "Đã có tài khoản?"}{" "}
+              <button
+                type="button"
+                onClick={() =>
+                  S(
+                    mode === "login"
+                      ? "register"
+                      : mode === "register"
+                        ? "login"
+                        : "welcome",
+                  )
+                }
+              >
+                {mode === "login"
+                  ? "Đăng ký ngay"
+                  : mode === "register"
+                    ? "Đăng nhập"
+                    : ""}
+              </button>
+            </p>
+          )}
+          {mode !== "welcome" && (
             <button
               type="button"
-              onClick={() => S(mode === "login" ? "register" : mode === "register" ? "login" : "welcome")}
+              className="back-home"
+              onClick={() => S("welcome")}
             >
-              {mode === "login" ? "Đăng ký ngay" : mode === "register" ? "Đăng nhập" : ""}
+              ← Quay lại trang mở đầu
             </button>
-          </p>}
-          {mode !== "welcome" && <button type="button" className="back-home" onClick={() => S("welcome")}>← Quay lại trang mở đầu</button>}
+          )}
         </form>
       </div>
       {toast && <div className="toast">{toast}</div>}
@@ -449,7 +778,17 @@ function Content({ page, user, api, note, go }) {
     return <Overview user={user} data={summary} go={go} />;
   if (page === "profile") return <Profile user={user} data={summary} />;
   if (page === "settings") return <SettingsView api={api} note={note} />;
-  if (["meter", "costs", "history"].includes(page)) return <Operations page={page} user={user} rows={rows} api={api} note={note} refresh={() => R((x) => x + 1)} />;
+  if (["meter", "costs", "history"].includes(page))
+    return (
+      <Operations
+        page={page}
+        user={user}
+        rows={rows}
+        api={api}
+        note={note}
+        refresh={() => R((x) => x + 1)}
+      />
+    );
   if (page === "reports")
     return (
       <Reports
@@ -478,9 +817,14 @@ function Content({ page, user, api, note, go }) {
   }[page];
   const add =
     (user.role === "manager" &&
-      ["users", "staff", "apartments", "billing", "announcements", "amenities"].includes(
-        page,
-      )) ||
+      [
+        "users",
+        "staff",
+        "apartments",
+        "billing",
+        "announcements",
+        "amenities",
+      ].includes(page)) ||
     (user.role === "resident" && page === "issues");
   return (
     <div className="page">
@@ -512,7 +856,9 @@ function Content({ page, user, api, note, go }) {
               {page === "issues"
                 ? "Gửi phản ánh"
                 : page === "billing"
-                  ? (tab === "fees" ? "Thêm khoản phí" : "Tạo hóa đơn")
+                  ? tab === "fees"
+                    ? "Thêm khoản phí"
+                    : "Tạo hóa đơn"
                   : "Thêm mới"}
             </button>
           )}
@@ -573,19 +919,267 @@ function Content({ page, user, api, note, go }) {
   );
 }
 function Operations({ page, user, rows, api, note, refresh }) {
-  const [form, setForm] = useState({ utility_type: "electricity", period: "", start_reading: "", end_reading: "", issue_id: "", reason: "", other_cost: "" });
+  const [form, setForm] = useState({
+    utility_type: "electricity",
+    period: "",
+    start_reading: "",
+    end_reading: "",
+    issue_id: "",
+    reason: "",
+    other_cost: "",
+  });
   const [reviewNote, setReviewNote] = useState({});
   const [busy, setBusy] = useState(false);
-  const submit = async (e) => { e.preventDefault(); setBusy(true); try {
-    if (page === "meter") await api("/meter-readings", { method: "POST", body: JSON.stringify(form) });
-    else await api(`/issues/${form.issue_id}/costs`, { method: "POST", body: JSON.stringify({ reason: form.reason, other_cost: Number(form.other_cost || 0), materials: [] }) });
-    note(page === "meter" ? "Đã lưu chỉ số." : "Đã gửi báo cáo chi phí chờ duyệt."); setForm({ utility_type:"electricity", period:"", start_reading:"", end_reading:"", issue_id:"", reason:"", other_cost:"" }); refresh();
-  } catch (e) { note(e.message); } finally { setBusy(false); } };
-  const review = async (id, status) => { try { const d = await api(`/issue-costs/${id}/review`, { method:"PATCH", body:JSON.stringify({status,note:reviewNote[id] || ""}) }); note(d.message); refresh(); } catch(e) { note(e.message); } };
-  return <div className="page"><div className="page-head"><div><small className="eyebrow">RESIHUB / NGHIỆP VỤ</small><h1>{page === "meter" ? "Ghi nhận chỉ số điện / nước" : page === "costs" ? "Báo cáo vật tư & chi phí phát sinh" : "Lịch sử công việc"}</h1><p>Dữ liệu được lưu trên hệ thống và phân quyền theo tài khoản.</p></div><button className="outline" onClick={refresh}><RefreshCw size={16}/> Làm mới</button></div>
-  {page === "meter" && user.role === "technician" && <form className="panel settings" onSubmit={submit}><h3>Phiếu ghi nhận chỉ số</h3><label>Căn hộ (ID căn hộ)</label><input type="number" min="1" required value={form.apartment_id || ""} onChange={e=>setForm({...form,apartment_id:e.target.value})}/><label>Loại chỉ số</label><select value={form.utility_type} onChange={e=>setForm({...form,utility_type:e.target.value})}><option value="electricity">Điện</option><option value="water">Nước</option></select><label>Kỳ ghi nhận (VD: 12/2026)</label><input required value={form.period} onChange={e=>setForm({...form,period:e.target.value})}/><div className="columns"><div><label>Chỉ số đầu kỳ</label><input type="number" min="0" step="0.001" required value={form.start_reading} onChange={e=>setForm({...form,start_reading:e.target.value})}/></div><div><label>Chỉ số cuối kỳ</label><input type="number" min="0" step="0.001" required value={form.end_reading} onChange={e=>setForm({...form,end_reading:e.target.value})}/></div></div><p>Sản lượng: <b>{Math.max(0,Number(form.end_reading||0)-Number(form.start_reading||0))}</b></p><label>Ghi chú</label><textarea value={form.notes||""} onChange={e=>setForm({...form,notes:e.target.value})}/><button className="primary" disabled={busy}>Lưu chỉ số</button></form>}
-  {page === "costs" && user.role === "technician" && <form className="panel settings" onSubmit={submit}><h3>Phiếu báo cáo chi phí</h3><label>ID công việc được phân công</label><input type="number" min="1" required value={form.issue_id} onChange={e=>setForm({...form,issue_id:e.target.value})}/><label>Lý do phát sinh</label><textarea required value={form.reason} onChange={e=>setForm({...form,reason:e.target.value})}/><label>Chi phí phát sinh khác (VNĐ)</label><input type="number" min="0" required value={form.other_cost} onChange={e=>setForm({...form,other_cost:e.target.value})}/><button className="primary" disabled={busy}>Gửi Ban quản lý duyệt</button></form>}
-  <section className="panel"><h3>{page === "meter" ? "Lịch sử chỉ số" : page === "costs" ? "Danh sách báo cáo chi phí" : "Công việc đã giao"}</h3><div className="table-wrap"><table><thead><tr>{(page === "meter" ? ["Căn hộ","Loại","Kỳ","Đầu kỳ","Cuối kỳ","Sản lượng","Ngày ghi"] : page === "costs" ? ["Mã sự cố","Căn hộ","Nhân viên","Lý do","Tổng chi phí","Trạng thái","Duyệt"] : ["Mã sự cố","Loại","Vị trí","Trạng thái","Ngày tạo"]).map(x=><th>{x}</th>)}</tr></thead><tbody>{rows.map(x=><tr>{page === "meter" ? <><td>{x.apartment_code}</td><td>{x.utility_type === "electricity" ? "Điện" : "Nước"}</td><td>{x.period}</td><td>{x.start_reading}</td><td>{x.end_reading}</td><td>{x.usage}</td><td>{dt(x.created_at)}</td></> : page === "costs" ? <><td>{x.issue_code}</td><td>{x.apartment_code}</td><td>{x.technician_name}</td><td>{x.reason}</td><td>{money(x.total_cost)}</td><td><Status value={x.status}/></td><td>{user.role === "manager" && x.status === "pending" ? <><textarea placeholder="Ghi chú duyệt/từ chối" value={reviewNote[x.id]||""} onChange={e=>setReviewNote({...reviewNote,[x.id]:e.target.value})}/><button className="approve" onClick={()=>review(x.id,"approved")}>Duyệt</button><button className="reject" onClick={()=>review(x.id,"rejected")}>Từ chối</button></> : x.manager_note || "—"}</td></> : <><td>{x.issue_code}</td><td>{x.category}</td><td>{x.location}</td><td><Status value={x.status}/></td><td>{dt(x.created_at)}</td></>}</tr>)}</tbody></table>{!rows.length && <div className="empty">Chưa có dữ liệu.</div>}</div></section></div>;
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      if (page === "meter")
+        await api("/meter-readings", {
+          method: "POST",
+          body: JSON.stringify(form),
+        });
+      else
+        await api(`/issues/${form.issue_id}/costs`, {
+          method: "POST",
+          body: JSON.stringify({
+            reason: form.reason,
+            other_cost: Number(form.other_cost || 0),
+            materials: [],
+          }),
+        });
+      note(
+        page === "meter"
+          ? "Đã lưu chỉ số."
+          : "Đã gửi báo cáo chi phí chờ duyệt.",
+      );
+      setForm({
+        utility_type: "electricity",
+        period: "",
+        start_reading: "",
+        end_reading: "",
+        issue_id: "",
+        reason: "",
+        other_cost: "",
+      });
+      refresh();
+    } catch (e) {
+      note(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const review = async (id, status) => {
+    try {
+      const d = await api(`/issue-costs/${id}/review`, {
+        method: "PATCH",
+        body: JSON.stringify({ status, note: reviewNote[id] || "" }),
+      });
+      note(d.message);
+      refresh();
+    } catch (e) {
+      note(e.message);
+    }
+  };
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <small className="eyebrow">RESIHUB / NGHIỆP VỤ</small>
+          <h1>
+            {page === "meter"
+              ? "Ghi nhận chỉ số điện / nước"
+              : page === "costs"
+                ? "Báo cáo vật tư & chi phí phát sinh"
+                : "Lịch sử công việc"}
+          </h1>
+          <p>Dữ liệu được lưu trên hệ thống và phân quyền theo tài khoản.</p>
+        </div>
+        <button className="outline" onClick={refresh}>
+          <RefreshCw size={16} /> Làm mới
+        </button>
+      </div>
+      {page === "meter" && user.role === "technician" && (
+        <form className="panel settings" onSubmit={submit}>
+          <h3>Phiếu ghi nhận chỉ số</h3>
+          <label>Căn hộ (ID căn hộ)</label>
+          <input
+            type="number"
+            min="1"
+            required
+            value={form.apartment_id || ""}
+            onChange={(e) => setForm({ ...form, apartment_id: e.target.value })}
+          />
+          <label>Loại chỉ số</label>
+          <select
+            value={form.utility_type}
+            onChange={(e) => setForm({ ...form, utility_type: e.target.value })}
+          >
+            <option value="electricity">Điện</option>
+            <option value="water">Nước</option>
+          </select>
+          <label>Kỳ ghi nhận (VD: 12/2026)</label>
+          <input
+            required
+            value={form.period}
+            onChange={(e) => setForm({ ...form, period: e.target.value })}
+          />
+          <div className="columns">
+            <div>
+              <label>Chỉ số đầu kỳ</label>
+              <input
+                type="number"
+                min="0"
+                step="0.001"
+                required
+                value={form.start_reading}
+                onChange={(e) =>
+                  setForm({ ...form, start_reading: e.target.value })
+                }
+              />
+            </div>
+            <div>
+              <label>Chỉ số cuối kỳ</label>
+              <input
+                type="number"
+                min="0"
+                step="0.001"
+                required
+                value={form.end_reading}
+                onChange={(e) =>
+                  setForm({ ...form, end_reading: e.target.value })
+                }
+              />
+            </div>
+          </div>
+          <p>
+            Sản lượng:{" "}
+            <b>
+              {Math.max(
+                0,
+                Number(form.end_reading || 0) - Number(form.start_reading || 0),
+              )}
+            </b>
+          </p>
+          <label>Ghi chú</label>
+          <textarea
+            value={form.notes || ""}
+            onChange={(e) => setForm({ ...form, notes: e.target.value })}
+          />
+          <button className="primary" disabled={busy}>
+            Lưu chỉ số
+          </button>
+        </form>
+      )}
+      {page === "costs" && user.role === "technician" && (
+        <form className="panel settings" onSubmit={submit}>
+          <h3>Phiếu báo cáo chi phí</h3>
+          <label>ID công việc được phân công</label>
+          <input
+            type="number"
+            min="1"
+            required
+            value={form.issue_id}
+            onChange={(e) => setForm({ ...form, issue_id: e.target.value })}
+          />
+          <label>Lý do phát sinh</label>
+          <textarea
+            required
+            value={form.reason}
+            onChange={(e) => setForm({ ...form, reason: e.target.value })}
+          />
+          <label>Chi phí phát sinh khác (VNĐ)</label>
+          <input
+            type="number"
+            min="0"
+            required
+            value={form.other_cost}
+            onChange={(e) => setForm({ ...form, other_cost: e.target.value })}
+          />
+          <button className="primary" disabled={busy}>
+            Gửi Ban quản lý duyệt
+          </button>
+        </form>
+      )}
+      <section className="panel">
+        <h3>
+          {page === "meter"
+            ? "Lịch sử chỉ số"
+            : page === "costs"
+              ? "Danh sách báo cáo chi phí"
+              : "Công việc đã giao"}
+        </h3>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                {(page === "meter"
+                  ? [
+                      "Căn hộ",
+                      "Loại",
+                      "Kỳ",
+                      "Đầu kỳ",
+                      "Cuối kỳ",
+                      "Sản lượng",
+                      "Ngày ghi",
+                    ]
+                  : page === "costs"
+                    ? [
+                        "Mã sự cố",
+                        "Căn hộ",
+                        "Nhân viên",
+                        "Lý do",
+                        "Tổng chi phí",
+                      ]
+                    : ["Mã sự cố", "Loại", "Vị trí", "Trạng thái", "Ngày tạo"]
+                ).map((x) => (
+                  <th>{x}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((x) => (
+                <tr>
+                  {page === "meter" ? (
+                    <>
+                      <td>{x.apartment_code}</td>
+                      <td>
+                        {x.utility_type === "electricity" ? "Điện" : "Nước"}
+                      </td>
+                      <td>{x.period}</td>
+                      <td>{x.start_reading}</td>
+                      <td>{x.end_reading}</td>
+                      <td>{x.usage}</td>
+                      <td>{dt(x.created_at)}</td>
+                    </>
+                  ) : page === "costs" ? (
+                    <>
+                      <td>{x.issue_code}</td>
+                      <td>{x.apartment_code}</td>
+                      <td>{x.technician_name}</td>
+                      <td>{x.reason}</td>
+                      <td>{money(x.total_cost)}</td>
+                    </>
+                  ) : (
+                    <>
+                      <td>{x.issue_code}</td>
+                      <td>{x.category}</td>
+                      <td>{x.location}</td>
+                      <td>
+                        <Status value={x.status} />
+                      </td>
+                      <td>{dt(x.created_at)}</td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!rows.length && <div className="empty">Chưa có dữ liệu.</div>}
+        </div>
+      </section>
+    </div>
+  );
 }
 
 function Overview({ user, data, go }) {
@@ -839,7 +1433,14 @@ function Table({ page, rows, user, act }) {
             <small>{dt(x.created_at)}</small>
             <h3>{x.title}</h3>
             <p>{x.content}</p>
-            {user.role === "manager" && <button className="reject" onClick={() => act(`/announcements/${x.id}`, "DELETE")}>Xóa thông báo</button>}
+            {user.role === "manager" && (
+              <button
+                className="reject"
+                onClick={() => act(`/announcements/${x.id}`, "DELETE")}
+              >
+                Xóa thông báo
+              </button>
+            )}
             {!x.is_read && user.role !== "manager" && (
               <button
                 className="link"
@@ -863,112 +1464,147 @@ function Table({ page, rows, user, act }) {
             <small>
               {x.location} · {x.category}
             </small>
-            {user.role === "manager" && <button className="reject" onClick={() => act(`/amenities/${x.id}`, "DELETE")}>Xóa tiện ích</button>}
+            {user.role === "manager" && (
+              <button
+                className="reject"
+                onClick={() => act(`/amenities/${x.id}`, "DELETE")}
+              >
+                Xóa tiện ích
+              </button>
+            )}
           </article>
         ))}
       </div>
     );
   const userPage = page === "users" || page === "staff";
-  const cols =
-    userPage
-      ? ["Họ tên", "Email", "Điện thoại", "Vai trò", "Căn hộ", "Trạng thái"]
-      : page === "apartments"
-        ? ["Mã căn hộ", "Tòa", "Tầng", "Diện tích", "Cư dân", "Trạng thái"]
-        : ["Họ tên", "Email", "Vai trò", "Trạng thái"];
+  const cols = userPage
+    ? ["Họ tên", "Email", "Điện thoại", "Vai trò", "Căn hộ", "Trạng thái"]
+    : page === "apartments"
+      ? ["Mã căn hộ", "Tòa", "Tầng", "Diện tích", "Cư dân", "Trạng thái"]
+      : ["Họ tên", "Email", "Vai trò", "Trạng thái"];
   return (
     <>
-    {page === "users" && user.role === "manager" && <div className="export-actions"><button className="outline" onClick={() => downloadCsv("/export/residents", "danh-sach-cu-dan.csv").catch(e => window.alert(e.message))}>Xuất danh sách cư dân CSV</button></div>}
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            {cols.map((x) => (
-              <th>{x}</th>
-            ))}
-            {user.role === "manager" && <th>Thao tác</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
+      {page === "users" && user.role === "manager" && (
+        <div className="export-actions">
+          <button
+            className="outline"
+            onClick={() =>
+              downloadCsv("/export/residents", "danh-sach-cu-dan.csv").catch(
+                (e) => window.alert(e.message),
+              )
+            }
+          >
+            Xuất danh sách cư dân CSV
+          </button>
+        </div>
+      )}
+      <div className="table-wrap">
+        <table>
+          <thead>
             <tr>
-              {userPage ? (
-                <>
-                  <td>
-                    <b>{r.full_name}</b>
-                  </td>
-                  <td>{r.email}</td>
-                  <td>{r.phone || "—"}</td>
-                  <td>
-                    {r.role === "manager"
-                      ? "Ban quản lý"
-                      : r.role === "technician"
-                        ? "Kỹ thuật"
-                        : "Cư dân"}
-                  </td>
-                  <td>{r.apartment_code || "—"}</td>
-                  <td>
-                    <Status value={r.status} />
-                  </td>
-                  {user.role === "manager" && (
+              {cols.map((x) => (
+                <th>{x}</th>
+              ))}
+              {user.role === "manager" && <th>Thao tác</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr>
+                {userPage ? (
+                  <>
                     <td>
-                      {r.status === "pending" && (
-                        <>
-                          <button
-                            className="approve"
-                            onClick={() =>
-                              act(`/users/${r.id}/status`, "PATCH", {
-                                status: "active",
-                              })
-                            }
-                          >
-                            Duyệt
-                          </button>
+                      <b>{r.full_name}</b>
+                    </td>
+                    <td>{r.email}</td>
+                    <td>{r.phone || "—"}</td>
+                    <td>
+                      {r.role === "manager"
+                        ? "Ban quản lý"
+                        : r.role === "technician"
+                          ? "Kỹ thuật"
+                          : "Cư dân"}
+                    </td>
+                    <td>{r.apartment_code || "—"}</td>
+                    <td>
+                      <Status value={r.status} />
+                    </td>
+                    {user.role === "manager" && (
+                      <td>
+                        {r.status === "pending" && (
+                          <>
+                            <button
+                              className="approve"
+                              onClick={() =>
+                                act(`/users/${r.id}/status`, "PATCH", {
+                                  status: "active",
+                                })
+                              }
+                            >
+                              Duyệt
+                            </button>
+                            <button
+                              className="reject"
+                              onClick={() =>
+                                act(`/users/${r.id}/status`, "PATCH", {
+                                  status: "rejected",
+                                })
+                              }
+                            >
+                              Từ chối
+                            </button>
+                          </>
+                        )}
+                        {r.status !== "disabled" && r.role !== "manager" && (
                           <button
                             className="reject"
-                            onClick={() =>
-                              act(`/users/${r.id}/status`, "PATCH", {
-                                status: "rejected",
-                              })
-                            }
+                            onClick={() => act(`/users/${r.id}`, "DELETE")}
                           >
-                            Từ chối
+                            Ngừng
                           </button>
-                        </>
-                      )}
-                      {r.status !== "disabled" && r.role !== "manager" && <button className="reject" onClick={() => act(`/users/${r.id}`, "DELETE")}>Ngừng</button>}
+                        )}
+                      </td>
+                    )}
+                  </>
+                ) : page === "apartments" ? (
+                  <>
+                    <td>
+                      <b>{r.code}</b>
                     </td>
-                  )}
-                </>
-              ) : page === "apartments" ? (
-                <>
-                  <td>
-                    <b>{r.code}</b>
-                  </td>
-                  <td>{r.building}</td>
-                  <td>{r.floor_no}</td>
-                  <td>{r.area} m²</td>
-                  <td>{r.residents}</td>
-                  <td>
-                    <Status value={r.status} />
-                  </td>
-                  {user.role === "manager" && <td><button className="reject" onClick={() => act(`/apartments/${r.id}`, "DELETE")}>Xóa</button></td>}
-                </>
-              ) : (
-                <>
-                  <td>{r.full_name}</td>
-                  <td>{r.email}</td>
-                  <td>{r.role}</td>
-                  <td>
-                    <Status value={r.status} />
-                  </td>
-                </>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {!rows.length && <div className="empty">Chưa có dữ liệu phù hợp.</div>}
-    </div>
+                    <td>{r.building}</td>
+                    <td>{r.floor_no}</td>
+                    <td>{r.area} m²</td>
+                    <td>{r.residents}</td>
+                    <td>
+                      <Status value={r.status} />
+                    </td>
+                    {user.role === "manager" && (
+                      <td>
+                        <button
+                          className="reject"
+                          onClick={() => act(`/apartments/${r.id}`, "DELETE")}
+                        >
+                          Xóa
+                        </button>
+                      </td>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <td>{r.full_name}</td>
+                    <td>{r.email}</td>
+                    <td>{r.role}</td>
+                    <td>
+                      <Status value={r.status} />
+                    </td>
+                  </>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!rows.length && <div className="empty">Chưa có dữ liệu phù hợp.</div>}
+      </div>
     </>
   );
 }
@@ -1002,8 +1638,26 @@ function Billing({ data, user, api, note, refresh, tab, setTab }) {
   return (
     <>
       <div className="page-actions export-actions">
-        <button className="outline" onClick={() => downloadCsv("/export/invoices", "danh-sach-hoa-don.csv").catch(e => note(e.message))}>Xuất hóa đơn CSV</button>
-        <button className="outline" onClick={() => downloadCsv("/export/payments", "lich-su-thanh-toan.csv").catch(e => note(e.message))}>Xuất lịch sử thanh toán CSV</button>
+        <button
+          className="outline"
+          onClick={() =>
+            downloadCsv("/export/invoices", "danh-sach-hoa-don.csv").catch(
+              (e) => note(e.message),
+            )
+          }
+        >
+          Xuất hóa đơn CSV
+        </button>
+        <button
+          className="outline"
+          onClick={() =>
+            downloadCsv("/export/payments", "lich-su-thanh-toan.csv").catch(
+              (e) => note(e.message),
+            )
+          }
+        >
+          Xuất lịch sử thanh toán CSV
+        </button>
       </div>
       <div className="tabs">
         <button
@@ -1039,11 +1693,37 @@ function Billing({ data, user, api, note, refresh, tab, setTab }) {
               <p>
                 Căn hộ: <b>{i.apartment_code}</b>
               </p>
-              {Array.isArray(i.details) ? i.details.map((d) => <div className="line"><span>{d.name}</span><b>{money(d.amount)}</b></div>) : typeof i.details === "string" ? (() => { try { return JSON.parse(i.details).map((d) => <div className="line"><span>{d.name}</span><b>{money(d.amount)}</b></div>); } catch { return null; } })() : null}
+              {Array.isArray(i.details)
+                ? i.details.map((d) => (
+                    <div className="line">
+                      <span>{d.name}</span>
+                      <b>{money(d.amount)}</b>
+                    </div>
+                  ))
+                : typeof i.details === "string"
+                  ? (() => {
+                      try {
+                        return JSON.parse(i.details).map((d) => (
+                          <div className="line">
+                            <span>{d.name}</span>
+                            <b>{money(d.amount)}</b>
+                          </div>
+                        ));
+                      } catch {
+                        return null;
+                      }
+                    })()
+                  : null}
               <p>Hạn thanh toán: {dt(i.due_date)}</p>
               <small>Tổng thanh toán</small>
               <strong>{money(i.amount)}</strong>
-              <button className="outline" type="button" onClick={() => printInvoice(i)}>In hóa đơn / Lưu PDF</button>
+              <button
+                className="outline"
+                type="button"
+                onClick={() => printInvoice(i)}
+              >
+                In hóa đơn / Lưu PDF
+              </button>
               {user.role === "resident" && i.status === "unpaid" && (
                 <button className="primary block" onClick={() => P(i)}>
                   Thanh toán hóa đơn
@@ -1092,7 +1772,21 @@ function Billing({ data, user, api, note, refresh, tab, setTab }) {
                         <td>{x.unit}</td>
                         <td>
                           <Status value={x.active ? "active" : "disabled"} />
-                          {x.active ? <button className="reject" onClick={() => api(`/fees/${x.id}`, {method:"DELETE"}).then((d) => { note(d.message); api("/fees").then(F); }).catch((e) => note(e.message))}>Ngừng áp dụng</button> : null}
+                          {x.active ? (
+                            <button
+                              className="reject"
+                              onClick={() =>
+                                api(`/fees/${x.id}`, { method: "DELETE" })
+                                  .then((d) => {
+                                    note(d.message);
+                                    api("/fees").then(F);
+                                  })
+                                  .catch((e) => note(e.message))
+                              }
+                            >
+                              Ngừng áp dụng
+                            </button>
+                          ) : null}
                         </td>
                       </>
                     )}
@@ -1119,7 +1813,8 @@ function Billing({ data, user, api, note, refresh, tab, setTab }) {
               <option>VNPay (mô phỏng)</option>
             </select>
             <div className="qr">
-              ▦<small>Mã QR minh họa — không xác nhận giao dịch ngân hàng</small>
+              ▦
+              <small>Mã QR minh họa — không xác nhận giao dịch ngân hàng</small>
             </div>
             <button className="primary block" onClick={payNow}>
               Xác nhận thanh toán
@@ -1147,15 +1842,18 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
         .then(T)
         .catch(() => {});
   }, []);
-  const update = (id, status, body = {}) => {
-    if (status === "pending_review") {
-      if (!afterImage) return window.alert("Vui lòng chọn ảnh sau khi xử lý.");
-      const fd = new FormData(); fd.append("status", status); Object.entries(body).forEach(([k,v]) => fd.append(k, v ?? "")); fd.append("after_image", afterImage);
-      return act(`/issues/${id}/status`, "PATCH", fd);
+  const update = (id, status, body = {}) =>
+    act(`/issues/${id}/status`, "PATCH", { status, ...body });
+  const openIssue = async (issue) => {
+    setSelected(issue);
+    R("");
+    RR("");
+    try {
+      H(await api(`/issue-logs/${issue.id}`));
+    } catch {
+      H([]);
     }
-    return act(`/issues/${id}/status`, "PATCH", { status, ...body });
   };
-  const openIssue = async (issue) => { setSelected(issue); R(""); RR(""); try { H(await api(`/issue-logs/${issue.id}`)); } catch { H([]); } };
   return (
     <>
       <div className="issue-list">
@@ -1165,9 +1863,7 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
               <small>{i.issue_code}</small>
               <Status value={i.status} />
             </div>
-            <h3>
-              {i.category} · {i.location}
-            </h3>
+            <h3>{i.category}</h3>
             <p>{i.description}</p>
             <div className="issue-meta">
               <span>
@@ -1177,7 +1873,11 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
               <small>{dt(i.created_at)}</small>
             </div>
             {i.image_path && (
-              <a href={API_ORIGIN + i.image_path} target="_blank" rel="noreferrer">
+              <a
+                href={API_ORIGIN + i.image_path}
+                target="_blank"
+                rel="noreferrer"
+              >
                 Xem ảnh đính kèm
               </a>
             )}
@@ -1204,41 +1904,66 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
             <small className="eyebrow">{selected.issue_code}</small>
             <h2>{selected.category}</h2>
             <p>{selected.description}</p>
-            {selected.image_path && <p><a href={API_ORIGIN + selected.image_path} target="_blank" rel="noreferrer">Xem ảnh hiện trạng</a></p>}
-            {selected.result && <section className="panel"><b>Kết quả xử lý</b><p>{selected.result}</p>{selected.after_image && <a href={API_ORIGIN + selected.after_image} target="_blank" rel="noreferrer">Xem ảnh nghiệm thu</a>}</section>}
-            {selected.reject_reason && <p className="error-text">Lý do từ chối: {selected.reject_reason}</p>}
-            <section className="panel"><b>Lịch sử xử lý</b>{history.length ? history.map((h) => <div className="line"><span>{h.action} · {h.actor_name}</span><small>{dt(h.created_at)} {h.note ? `— ${h.note}` : ""}</small></div>) : <small>Chưa có cập nhật.</small>}</section>
+            {selected.image_path && (
+              <p>
+                <a
+                  href={API_ORIGIN + selected.image_path}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Xem ảnh hiện trạng
+                </a>
+              </p>
+            )}
+            {selected.result && (
+              <section className="panel">
+                <b>Kết quả xử lý</b>
+                <p>{selected.result}</p>
+                {selected.after_image && (
+                  <a
+                    href={API_ORIGIN + selected.after_image}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Xem ảnh nghiệm thu
+                  </a>
+                )}
+              </section>
+            )}
+            {selected.reject_reason && (
+              <p className="error-text">
+                Lý do từ chối: {selected.reject_reason}
+              </p>
+            )}
+            <section className="panel">
+              <b>Lịch sử xử lý</b>
+              {history.length ? (
+                history.map((h) => (
+                  <div className="line">
+                    <span>
+                      {h.action} · {h.actor_name}
+                    </span>
+                    <small>
+                      {dt(h.created_at)} {h.note ? `— ${h.note}` : ""}
+                    </small>
+                  </div>
+                ))
+              ) : (
+                <small>Chưa có cập nhật.</small>
+              )}
+            </section>
             <p>
               <b>Vị trí:</b> {selected.location} ·{" "}
               <Status value={selected.status} />
             </p>
             {user.role === "manager" && (
               <>
-                <label>Nhân viên kỹ thuật</label>
-                <select
-                  onChange={(e) =>
-                    A({ ...assign, technician_id: e.target.value })
-                  }
-                >
-                  <option value="">Chọn nhân viên</option>
-                  {techs.map((t) => (
-                    <option value={t.id}>{t.full_name}</option>
-                  ))}
-                </select>
-                <label>Hạn xử lý</label>
-                <input
-                  type="date"
-                  onChange={(e) =>
-                    A({ ...assign, expected_date: e.target.value })
-                  }
-                />
                 <label>Ưu tiên</label>
                 <select
                   onChange={(e) => A({ ...assign, priority: e.target.value })}
                 >
                   <option value="medium">Trung bình</option>
                   <option value="high">Cao</option>
-                  <option value="urgent">Khẩn cấp</option>
                   <option value="low">Thấp</option>
                 </select>
                 <button
@@ -1247,23 +1972,57 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
                 >
                   Tiếp nhận & phân công
                 </button>
-                <label>Lý do từ chối (nếu không hợp lệ)</label><textarea value={rejectReason} onChange={(e) => RR(e.target.value)} placeholder="Nêu rõ lý do từ chối" />
-                <button className="reject" onClick={() => update(selected.id, "rejected", {note: rejectReason})}>Từ chối phản ánh</button>
+                <label>Lý do từ chối (nếu không hợp lệ)</label>
+                <textarea
+                  value={rejectReason}
+                  onChange={(e) => RR(e.target.value)}
+                  placeholder="Nêu rõ lý do từ chối"
+                />
+                <button
+                  className="reject"
+                  onClick={() =>
+                    update(selected.id, "rejected", { note: rejectReason })
+                  }
+                >
+                  Từ chối phản ánh
+                </button>
               </>
             )}
-            {user.role === "manager" && selected.status === "pending_review" && (
+            {user.role === "manager" && selected.status === "processing" && (
               <>
-                <p>Nhân viên đã gửi kết quả. Ban quản lý kiểm tra trước khi xác nhận hoàn tất.</p>
-                <button className="primary block" onClick={() => update(selected.id, "completed", {note: "Ban quản lý đã nghiệm thu đạt yêu cầu."})}>Nghiệm thu đạt</button>
-                <label>Lý do yêu cầu xử lý lại</label><textarea value={rejectReason} onChange={(e) => RR(e.target.value)} />
-                <button className="reject" onClick={() => update(selected.id, "rework", {note: rejectReason})}>Yêu cầu xử lý lại</button>
+                <p>
+                  Công việc đang được xử lý. Ban quản lý có thể xác nhận hoàn
+                  tất sau khi kiểm tra.
+                </p>
+                <button
+                  className="primary block"
+                  onClick={() =>
+                    update(selected.id, "completed", {
+                      note: "Ban quản lý đã nghiệm thu đạt yêu cầu.",
+                    })
+                  }
+                >
+                  Nghiệm thu đạt
+                </button>
+                <label>Lý do yêu cầu xử lý lại</label>
+                <textarea
+                  value={rejectReason}
+                  onChange={(e) => RR(e.target.value)}
+                />
+                <button
+                  className="reject"
+                  onClick={() =>
+                    update(selected.id, "rework", { note: rejectReason })
+                  }
+                >
+                  Yêu cầu xử lý lại
+                </button>
               </>
             )}
             {user.role === "technician" && (
               <>
                 <label>Kết quả xử lý</label>
                 <textarea value={result} onChange={(e) => R(e.target.value)} />
-                <label>Ảnh sau khi xử lý (bắt buộc)</label><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => AI(e.target.files?.[0] || null)} />
                 <button
                   className="outline block"
                   onClick={() =>
@@ -1275,7 +2034,10 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
                 <button
                   className="primary block"
                   onClick={() =>
-                    update(selected.id, "pending_review", { result, note: result })
+                    update(selected.id, "pending_review", {
+                      result,
+                      note: result,
+                    })
                   }
                 >
                   Gửi nghiệm thu
@@ -1316,11 +2078,14 @@ function FormModal({ page, form, set, close, act }) {
     e.preventDefault();
     if (page === "issues") {
       let fd = new FormData();
-      Object.entries(form).forEach(([k, v]) => { if (k !== "image" && v !== undefined && v !== null) fd.append(k, v); });
+      Object.entries(form).forEach(([k, v]) => {
+        if (k !== "image" && v !== undefined && v !== null) fd.append(k, v);
+      });
       if (form.image) fd.append("image", form.image);
       await act("/issues", "POST", fd);
     } else if (page === "users") await act("/users", "POST", form);
-    else if (page === "staff") await act("/users", "POST", { ...form, role: "technician" });
+    else if (page === "staff")
+      await act("/users", "POST", { ...form, role: "technician" });
     else if (page === "apartments") await act("/apartments", "POST", form);
     else if (page === "announcements")
       await act("/announcements", "POST", form);
@@ -1375,7 +2140,6 @@ function FormModal({ page, form, set, close, act }) {
               onChange={(e) => set({ ...form, priority: e.target.value })}
             >
               <option value="medium">Trung bình</option>
-              <option value="urgent">Khẩn cấp</option>
               <option value="high">Cao</option>
               <option value="low">Thấp</option>
             </select>
@@ -1393,12 +2157,21 @@ function FormModal({ page, form, set, close, act }) {
             {field("email", "Email", "email")}
             {field("phone", "Số điện thoại")}
             {field("password", "Mật khẩu", "password", true)}
-            {page === "users" ? <><label>Vai trò</label>
-            <select value={form.role || "resident"} onChange={(e) => set({ ...form, role: e.target.value })}>
-              <option value="resident">Cư dân</option>
-              <option value="technician">Nhân viên kỹ thuật</option>
-              <option value="manager">Ban quản lý</option>
-            </select></> : <input type="hidden" value="technician" />}
+            {page === "users" ? (
+              <>
+                <label>Vai trò</label>
+                <select
+                  value={form.role || "resident"}
+                  onChange={(e) => set({ ...form, role: e.target.value })}
+                >
+                  <option value="resident">Cư dân</option>
+                  <option value="technician">Nhân viên kỹ thuật</option>
+                  <option value="manager">Ban quản lý</option>
+                </select>
+              </>
+            ) : (
+              <input type="hidden" value="technician" />
+            )}
             {field("apartment_id", "ID căn hộ (nếu có)", "number")}
             {field("specialty", "Chuyên môn kỹ thuật")}
           </>
@@ -1425,20 +2198,11 @@ function FormModal({ page, form, set, close, act }) {
               value={form.content || ""}
               onChange={(e) => set({ ...form, content: e.target.value })}
             />
-            <label>Đối tượng nhận</label>
-            <select
-              onChange={(e) => set({ ...form, audience: e.target.value })}
-            >
-              <option value="all">Tất cả</option>
-              <option value="resident">Cư dân</option>
-              <option value="technician">Nhân viên kỹ thuật</option>
-            </select>
           </>
         )}
         {page === "amenities" && (
           <>
             {field("name", "Tên tiện ích", "text", true)}
-            {field("category", "Danh mục")}
             {field("location", "Vị trí")}
             <label>Mô tả</label>
             <textarea
@@ -1452,7 +2216,11 @@ function FormModal({ page, form, set, close, act }) {
             {field("name", "Tên khoản phí", "text", true)}
             {field("unit_price", "Đơn giá (VNĐ)", "number", true)}
             {field("unit", "Đơn vị tính")}
-            <label>Mô tả</label><textarea value={form.description || ""} onChange={(e) => set({ ...form, description: e.target.value })} />
+            <label>Mô tả</label>
+            <textarea
+              value={form.description || ""}
+              onChange={(e) => set({ ...form, description: e.target.value })}
+            />
           </>
         )}
         {page === "billing" && (
@@ -1487,7 +2255,12 @@ function Profile({ user, data }) {
           <p>Điện thoại: {user.phone || "Chưa cập nhật"}</p>
           <p>Email: {user.email || "Chưa cập nhật"}</p>
           <h3>Thành viên cùng căn hộ</h3>
-          {(data?.members || []).map((m) => <div className="line"><b>{m.full_name}</b><small>{m.phone || m.email || ""}</small></div>)}
+          {(data?.members || []).map((m) => (
+            <div className="line">
+              <b>{m.full_name}</b>
+              <small>{m.phone || m.email || ""}</small>
+            </div>
+          ))}
         </section>
         <section className="panel">
           <h3>Thông tin căn hộ</h3>
