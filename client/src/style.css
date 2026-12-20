@@ -704,10 +704,16 @@ td b {
   font-size: 10px;
 }
 .settings {
-  max-width: 560px;
+  max-width: 620px;
+  display: flex;
+  flex-direction: column;
 }
 .settings input {
   display: block;
+}
+.settings button {
+  align-self: flex-end;
+  margin-top: 12px;
 }
 .profile {
   display: flex;
