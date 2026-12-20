@@ -1039,12 +1039,10 @@ app.post("/api/invoices/manual", allow("manager"), async (req, res) => {
       [invoice.insertId, String(title).trim(), n, n],
     );
     await c.commit();
-    res
-      .status(201)
-      .json({
-        message: "Đã tạo hóa đơn và lưu chi tiết khoản thu.",
-        id: invoice.insertId,
-      });
+    res.status(201).json({
+      message: "Đã tạo hóa đơn và lưu chi tiết khoản thu.",
+      id: invoice.insertId,
+    });
   } catch (e) {
     await c.rollback();
     fail(res, e);
@@ -1297,12 +1295,9 @@ app.patch(
           )
         )[0];
         if (!technician)
-          return res
-            .status(400)
-            .json({
-              message:
-                "Nhân viên kỹ thuật không hợp lệ hoặc đã ngừng hoạt động.",
-            });
+          return res.status(400).json({
+            message: "Nhân viên kỹ thuật không hợp lệ hoặc đã ngừng hoạt động.",
+          });
         const expectedDate = req.body.expected_date || null;
         if (expectedDate && Number.isNaN(Date.parse(expectedDate)))
           return res.status(400).json({ message: "Hạn xử lý không hợp lệ." });
@@ -1559,11 +1554,9 @@ app.post("/api/issues/:id/costs", allow("technician"), async (req, res) => {
     )[0];
     if (!i) return res.status(404).json({ message: "Không tìm thấy sự cố." });
     if (Number(i.technician_id) !== Number(req.user.id))
-      return res
-        .status(403)
-        .json({
-          message: "Chỉ nhân viên được phân công mới được báo cáo chi phí.",
-        });
+      return res.status(403).json({
+        message: "Chỉ nhân viên được phân công mới được báo cáo chi phí.",
+      });
     const { reason, other_cost } = req.body;
     const amount = Number(other_cost);
     if (!String(reason || "").trim() || !Number.isFinite(amount) || amount <= 0)
@@ -1786,7 +1779,7 @@ app.get(
   async (req, res) => {
     try {
       let sql =
-        "SELECT m.id,m.apartment_id,a.code apartment_code,a.building apartment_building,m.user_id,u.full_name technician_name,m.meter_type,m.meter_type utility_type,DATE_FORMAT(m.reading_date,'%m/%Y') period,m.old_value,m.old_value start_reading,m.new_value,m.new_value end_reading,(m.new_value-m.old_value) usage,m.reading_date,m.note,m.note notes,m.created_at FROM meter_readings m LEFT JOIN apartments a ON a.id=m.apartment_id LEFT JOIN users u ON u.id=m.user_id";
+        "SELECT m.id,m.apartment_id,a.code apartment_code,a.building apartment_building,m.user_id,u.full_name technician_name,m.meter_type,m.meter_type utility_type,DATE_FORMAT(m.reading_date,'%m/%Y') period,m.old_value,m.old_value start_reading,m.new_value,m.new_value end_reading,(m.new_value-m.old_value) as `usage`,m.reading_date,m.note,m.note notes,m.created_at FROM meter_readings m LEFT JOIN apartments a ON a.id=m.apartment_id LEFT JOIN users u ON u.id=m.user_id";
       const params = [];
       if (req.user.role === "technician") {
         sql += " WHERE m.user_id=?";
@@ -1866,7 +1859,7 @@ app.post("/api/meter-readings", allow("technician"), async (req, res) => {
     );
     const saved = (
       await query(
-        "SELECT m.id,m.apartment_id,a.code apartment_code,m.user_id,m.meter_type,m.meter_type utility_type,DATE_FORMAT(m.reading_date,'%m/%Y') period,m.old_value,m.old_value start_reading,m.new_value,m.new_value end_reading,(m.new_value-m.old_value) usage,m.reading_date,m.note,m.note notes,m.created_at FROM meter_readings m LEFT JOIN apartments a ON a.id=m.apartment_id WHERE m.id=?",
+        "SELECT m.id,m.apartment_id,a.code apartment_code,m.user_id,m.meter_type,m.meter_type utility_type,DATE_FORMAT(m.reading_date,'%m/%Y') period,m.old_value,m.old_value start_reading,m.new_value,m.new_value end_reading,(m.new_value-m.old_value) as `usage`,m.reading_date,m.note,m.note notes,m.created_at FROM meter_readings m LEFT JOIN apartments a ON a.id=m.apartment_id WHERE m.id=?",
         [r.insertId],
       )
     )[0];
@@ -1966,7 +1959,7 @@ app.put(
       );
       const saved = (
         await query(
-          "SELECT m.id,m.apartment_id,a.code apartment_code,m.user_id,m.meter_type,m.meter_type utility_type,DATE_FORMAT(m.reading_date,'%m/%Y') period,m.old_value,m.old_value start_reading,m.new_value,m.new_value end_reading,(m.new_value-m.old_value) usage,m.reading_date,m.note,m.note notes,m.created_at FROM meter_readings m LEFT JOIN apartments a ON a.id=m.apartment_id WHERE m.id=?",
+          "SELECT m.id,m.apartment_id,a.code apartment_code,m.user_id,m.meter_type,m.meter_type utility_type,DATE_FORMAT(m.reading_date,'%m/%Y') period,m.old_value,m.old_value start_reading,m.new_value,m.new_value end_reading,(m.new_value-m.old_value) as `usage`,m.reading_date,m.note,m.note notes,m.created_at FROM meter_readings m LEFT JOIN apartments a ON a.id=m.apartment_id WHERE m.id=?",
           [id],
         )
       )[0];
