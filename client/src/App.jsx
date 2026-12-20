@@ -738,11 +738,11 @@ function Content({ page, user, api, note, go }) {
         profile: "/summary",
         settings: "/auth/me",
         reports: "/reports",
-        users: "/users",
+        users: "/users?group=resident",
         apartments: "/apartments",
         billing: "/invoices",
         issues: "/issues",
-        staff: "/users",
+        staff: "/users?group=staff",
         announcements: "/announcements",
         amenities: "/amenities",
         meter: "/meter-readings",
@@ -970,7 +970,14 @@ function Operations({ page, user, rows, api, note, refresh }) {
           throw new Error("Hãy chọn mã căn hộ từ danh sách gợi ý.");
         await api("/meter-readings", {
           method: "POST",
-          body: JSON.stringify(form),
+          body: JSON.stringify({
+            apartment_id: Number(form.apartment_id),
+            meter_type: form.utility_type,
+            period: String(form.period || "").trim(),
+            old_value: Number(form.start_reading),
+            new_value: Number(form.end_reading),
+            note: form.notes || "",
+          }),
         });
       } else
         await api(`/issues/${form.issue_id}/costs`, {
@@ -1202,15 +1209,21 @@ function Operations({ page, user, rows, api, note, refresh }) {
                 <tr>
                   {page === "meter" ? (
                     <>
-                      <td>{x.apartment_code}</td>
+                      <td>{x.apartment_code || "—"}</td>
                       <td>
-                        {x.utility_type === "electricity" ? "Điện" : "Nước"}
+                        {(x.utility_type || x.meter_type) === "electricity"
+                          ? "Điện"
+                          : "Nước"}
                       </td>
-                      <td>{x.period}</td>
-                      <td>{x.start_reading}</td>
-                      <td>{x.end_reading}</td>
-                      <td>{x.usage}</td>
-                      <td>{dt(x.created_at)}</td>
+                      <td>{x.period || "—"}</td>
+                      <td>{x.start_reading ?? x.old_value ?? "—"}</td>
+                      <td>{x.end_reading ?? x.new_value ?? "—"}</td>
+                      <td>
+                        {x.usage ??
+                          Number(x.new_value || x.end_reading || 0) -
+                            Number(x.old_value || x.start_reading || 0)}
+                      </td>
+                      <td>{dt(x.created_at || x.reading_date)}</td>
                     </>
                   ) : page === "costs" ? (
                     <>
@@ -2214,7 +2227,7 @@ function FormModal({ page, form, set, close, act, api }) {
   const [apartments, setApartments] = useState([]);
   const [apartmentSearch, setApartmentSearch] = useState("");
   useEffect(() => {
-    if (page === "billing" || page === "users" || page === "staff")
+    if (page === "billing" || page === "users")
       api("/apartments")
         .then(setApartments)
         .catch(() => {});
@@ -2235,11 +2248,7 @@ function FormModal({ page, form, set, close, act, api }) {
       !form.apartment_id
     )
       return window.alert("Hãy chọn mã căn hộ từ danh sách gợi ý.");
-    if (
-      (page === "users" || page === "staff") &&
-      apartmentSearch &&
-      !form.apartment_id
-    )
+    if (page === "users" && apartmentSearch && !form.apartment_id)
       return window.alert(
         "Hãy chọn đúng mã căn hộ từ danh sách gợi ý, hoặc xóa nội dung nếu không gán căn hộ.",
       );
@@ -2354,29 +2363,34 @@ function FormModal({ page, form, set, close, act, api }) {
             ) : (
               <input type="hidden" value="technician" />
             )}
-            <label>Tìm/chọn mã căn hộ (nếu có)</label>
-            <input
-              list="form-apartment-options"
-              placeholder="Ví dụ A101"
-              value={apartmentSearch}
-              onChange={(e) => {
-                const value = e.target.value;
-                setApartmentSearch(value);
-                const found = apartments.find(
-                  (a) =>
-                    String(a.code).toLowerCase() === value.trim().toLowerCase(),
-                );
-                set({ ...form, apartment_id: found ? found.id : "" });
-              }}
-            />
-            <datalist id="form-apartment-options">
-              {apartments.map((a) => (
-                <option key={a.id} value={a.code}>
-                  {a.building || ""} · Tầng {a.floor_no}
-                </option>
-              ))}
-            </datalist>
-            {field("specialty", "Chuyên môn kỹ thuật")}
+            {page === "users" && (
+              <>
+                <label>Tìm/chọn mã căn hộ (nếu có)</label>
+                <input
+                  list="form-apartment-options"
+                  placeholder="Ví dụ A101"
+                  value={apartmentSearch}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setApartmentSearch(value);
+                    const found = apartments.find(
+                      (a) =>
+                        String(a.code).toLowerCase() ===
+                        value.trim().toLowerCase(),
+                    );
+                    set({ ...form, apartment_id: found ? found.id : "" });
+                  }}
+                />
+                <datalist id="form-apartment-options">
+                  {apartments.map((a) => (
+                    <option key={a.id} value={a.code}>
+                      {a.building || ""} · Tầng {a.floor_no}
+                    </option>
+                  ))}
+                </datalist>
+              </>
+            )}
+            {page === "staff" && field("specialty", "Chuyên môn kỹ thuật")}
           </>
         )}
         {page === "apartments" && (

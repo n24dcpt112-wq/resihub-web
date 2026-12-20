@@ -490,8 +490,19 @@ app.get("/api/summary", async (req, res) => {
 });
 app.get("/api/users", allow("manager"), async (req, res) => {
   try {
+    // Tách danh sách cư dân và nhân sự theo nhóm vai trò.
+    const group = String(
+      req.query.group || req.query.role || "all",
+    ).toLowerCase();
+    let where = "";
+    if (group === "resident" || group === "residents")
+      where = "WHERE u.role='resident'";
+    else if (group === "staff" || group === "employees")
+      where = "WHERE u.role IN ('manager','technician')";
+    else if (group === "technician" || group === "technicians")
+      where = "WHERE u.role='technician'";
     const rows = await query(
-      `SELECT u.id,u.full_name,u.email,u.phone,u.role,u.status,u.created_at,a.code apartment_code FROM users u LEFT JOIN apartments a ON a.id=u.apartment_id ORDER BY u.id DESC`,
+      `SELECT u.id,u.full_name,u.email,u.phone,u.role,u.status,u.created_at,a.code apartment_code,sp.position,sp.department,sp.hire_date FROM users u LEFT JOIN apartments a ON a.id=u.apartment_id LEFT JOIN staff_profiles sp ON sp.user_id=u.id ${where} ORDER BY u.id DESC`,
     );
     res.json(rows);
   } catch (e) {
@@ -557,7 +568,7 @@ app.post("/api/users", allow("manager"), async (req, res) => {
         phone || null,
         await bcrypt.hash(password, 12),
         role || "resident",
-        apartment_id || null,
+        (role || "resident") === "resident" ? apartment_id || null : null,
       ],
     );
     if (role === "technician")
