@@ -1290,7 +1290,7 @@ app.patch(
             .json({ message: "Vui lòng chọn nhân viên kỹ thuật." });
         const technician = (
           await query(
-            "SELECT id FROM users WHERE id=? AND role='technician' AND status='active'",
+            "SELECT id,full_name FROM users WHERE id=? AND role='technician' AND status='active'",
             [technicianId],
           )
         )[0];
@@ -1315,7 +1315,7 @@ app.patch(
             req.user.id,
             issue.status,
             "assigned",
-            `Phân công cho nhân viên #${technicianId}${expectedDate ? ` · Hạn ${expectedDate}` : ""}`,
+            `Ban quản lý đã phân công cho ${technician.full_name}${expectedDate ? ` · Hạn xử lý ${expectedDate}` : ""}.`,
           ],
         );
         return res.json({

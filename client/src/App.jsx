@@ -135,6 +135,24 @@ const labels = {
   maintenance: "Đang bảo trì",
   unavailable: "Tạm ngưng",
 };
+const issueLogAction = (h) => {
+  const note = String(h.note || "");
+  if (h.new_status === "pending") return "Đã gửi phản ánh";
+  if (h.new_status === "assigned") return "Đã tiếp nhận và phân công";
+  if (
+    h.new_status === "processing" &&
+    /xác nhận nhận việc|đã nhận việc/i.test(note)
+  )
+    return "Đã tiếp nhận công việc";
+  if (h.new_status === "processing" && /xử lý lại/i.test(note))
+    return "Yêu cầu xử lý lại";
+  if (h.new_status === "processing") return "Đang xử lý";
+  if (h.new_status === "pending_review")
+    return "Đã gửi kết quả, chờ nghiệm thu";
+  if (h.new_status === "completed") return "Đã nghiệm thu hoàn thành";
+  if (h.new_status === "rejected") return "Đã từ chối / hủy phản ánh";
+  return labels[h.new_status] || h.new_status || "Đã cập nhật";
+};
 const menus = {
   manager: [
     ["Tổng quan", "overview", Home],
@@ -2712,7 +2730,7 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
                 history.map((h) => (
                   <div className="line">
                     <span>
-                      {h.action} · {h.actor_name}
+                      {issueLogAction(h)} · {h.actor_name}
                     </span>
                     <small>
                       {dt(h.created_at)} {h.note ? `— ${h.note}` : ""}
