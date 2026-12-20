@@ -63,7 +63,7 @@ const printInvoice = (invoice) => {
     try {
       details = JSON.parse(details);
     } catch {
-      details = [];
+      details = [{ name: details, amount: invoice.amount }];
     }
   }
   const lines = Array.isArray(details)
@@ -847,6 +847,7 @@ function Content({ page, user, api, note, go }) {
                   status: "vacant",
                   audience: "all",
                   priority: "medium",
+                  billing_mode: "automatic",
                 });
                 Q(page === "billing" && tab === "fees" ? "fees" : page);
               }}
@@ -912,7 +913,6 @@ function Content({ page, user, api, note, go }) {
           set={F}
           close={() => Q("")}
           act={act}
-          api={api}
         />
       )}
     </div>
@@ -2028,7 +2028,7 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
                 >
                   <option value="medium">Trung bình</option>
                   <option value="high">Cao</option>
-                  <option value="urgent">Khẩn cấp</option>
+                  <option value="high">Cao</option>
                   <option value="low">Thấp</option>
                 </select>
                 <button
@@ -2145,19 +2145,7 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
     </>
   );
 }
-function FormModal({ page, form, set, close, act, api }) {
-  const [apartments, setApartments] = useState([]);
-  const [loadingApartments, setLoadingApartments] = useState(false);
-  useEffect(() => {
-    if (page !== "users") return;
-    setLoadingApartments(true);
-    api("/apartments")
-      .then((rows) => setApartments(Array.isArray(rows) ? rows : []))
-      .catch((e) => noteApartmentError(e.message))
-      .finally(() => setLoadingApartments(false));
-  }, [page]);
-  const noteApartmentError = (message) =>
-    console.error("Không tải được danh sách căn hộ:", message);
+function FormModal({ page, form, set, close, act }) {
   const save = async (e) => {
     e.preventDefault();
     if (page === "issues") {
@@ -2205,7 +2193,10 @@ function FormModal({ page, form, set, close, act, api }) {
               apartments: "Thêm căn hộ",
               announcements: "Tạo thông báo",
               amenities: "Thêm tiện ích",
-              billing: "Tạo hóa đơn kỳ mới",
+              billing:
+                form.billing_mode === "manual"
+                  ? "Tạo hóa đơn thủ công"
+                  : "Tạo hóa đơn theo danh mục phí",
             }[page]
           }
         </h2>
@@ -2224,7 +2215,6 @@ function FormModal({ page, form, set, close, act, api }) {
               onChange={(e) => set({ ...form, priority: e.target.value })}
             >
               <option value="medium">Trung bình</option>
-              <option value="urgent">Khẩn cấp</option>
               <option value="high">Cao</option>
               <option value="low">Thấp</option>
             </select>
@@ -2257,33 +2247,8 @@ function FormModal({ page, form, set, close, act, api }) {
             ) : (
               <input type="hidden" value="technician" />
             )}
-            {page === "users" && (form.role || "resident") === "resident" && (
-              <>
-                <label>Mã căn hộ (nếu có)</label>
-                <select
-                  value={form.apartment_id || ""}
-                  onChange={(e) =>
-                    set({ ...form, apartment_id: e.target.value })
-                  }
-                  disabled={loadingApartments}
-                >
-                  <option value="">Chưa gán căn hộ</option>
-                  {apartments.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.code} — {a.building || "Tòa A"} (Tầng {a.floor_no})
-                    </option>
-                  ))}
-                </select>
-                {loadingApartments && <small>Đang tải danh sách căn hộ…</small>}
-                {!loadingApartments && apartments.length === 0 && (
-                  <small>
-                    Chưa có căn hộ. Hãy thêm căn hộ trong mục Quản lý căn hộ
-                    trước.
-                  </small>
-                )}
-              </>
-            )}
-            {page === "staff" && field("specialty", "Chuyên môn kỹ thuật")}
+            {field("apartment_id", "ID căn hộ (nếu có)", "number")}
+            {field("specialty", "Chuyên môn kỹ thuật")}
           </>
         )}
         {page === "apartments" && (
@@ -2344,11 +2309,34 @@ function FormModal({ page, form, set, close, act, api }) {
         )}
         {page === "billing" && (
           <>
-            {field("period", "Kỳ thanh toán", "text", true)}
-            {field("due_date", "Hạn thanh toán", "date", true)}
-            <p className="muted">
-              Tạo hóa đơn cho các căn hộ theo danh mục phí đang hoạt động.
-            </p>
+            <label>Cách tạo hóa đơn</label>
+            <select
+              value={form.billing_mode || "automatic"}
+              onChange={(e) => set({ ...form, billing_mode: e.target.value })}
+            >
+              <option value="automatic">Tự động theo danh mục phí</option>
+              <option value="manual">Nhập hóa đơn thủ công</option>
+            </select>
+            {form.billing_mode === "manual" ? (
+              <>
+                {field("apartment_id", "ID căn hộ", "number", true)}
+                {field("title", "Nội dung hóa đơn", "text", true)}
+                {field("amount", "Số tiền (VNĐ)", "number", true)}
+                {field("due_date", "Hạn thanh toán", "date", true)}
+                <p className="muted">
+                  Tạo một hóa đơn cho căn hộ được nhập ở trên.
+                </p>
+              </>
+            ) : (
+              <>
+                {field("period", "Kỳ thanh toán (VD: 12/2026)", "text", true)}
+                {field("due_date", "Hạn thanh toán", "date", true)}
+                <p className="muted">
+                  Hệ thống tính tiền từ danh mục phí đang hoạt động. Với phí
+                  điện/nước, cần có chỉ số của kỳ tương ứng.
+                </p>
+              </>
+            )}
           </>
         )}
         <button className="primary block">Lưu thông tin</button>

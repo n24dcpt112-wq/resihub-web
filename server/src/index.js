@@ -162,7 +162,7 @@ app.get("/api/export/residents", allow("manager"), async (req, res) => {
 app.get("/api/export/invoices", auth, async (req, res) => {
   try {
     let sql =
-      "SELECT i.invoice_code,a.code apartment_code,i.period,i.amount,i.due_date,i.status FROM invoices i JOIN apartments a ON a.id=i.apartment_id";
+      "SELECT CONCAT('INV-',LPAD(i.id,5,'0')) invoice_code,a.code apartment_code,i.title period,i.amount,i.due_date,i.status FROM invoices i JOIN apartments a ON a.id=i.apartment_id";
     let params = [];
     if (req.user.role === "resident") {
       const u = (
@@ -194,7 +194,7 @@ app.get("/api/export/invoices", auth, async (req, res) => {
 app.get("/api/export/payments", auth, async (req, res) => {
   try {
     let sql =
-      "SELECT p.transaction_code,i.invoice_code,a.code apartment_code,p.amount,p.method,p.status,p.paid_at FROM payments p JOIN invoices i ON i.id=p.invoice_id JOIN apartments a ON a.id=i.apartment_id";
+      "SELECT p.transaction_code,CONCAT('INV-',LPAD(i.id,5,'0')) invoice_code,a.code apartment_code,p.amount,p.payment_method method,'success' status,p.paid_at FROM payments p JOIN invoices i ON i.id=p.invoice_id JOIN apartments a ON a.id=i.apartment_id";
     let params = [];
     if (req.user.role === "resident") {
       const u = (
@@ -391,17 +391,21 @@ app.get("/api/summary", async (req, res) => {
           [id],
         )
       )[0];
-      const inv = await query(
-        "SELECT COUNT(*) total,SUM(status='unpaid') unpaid,COALESCE(SUM(CASE WHEN status='unpaid' THEN amount ELSE 0 END),0) debt FROM invoices WHERE apartment_id=?",
-        [u.apartment_id || 0],
-      );
-      const issues = await query(
-        "SELECT COUNT(*) total,SUM(status IN ('pending','accepted','in_progress','rework')) open FROM issues WHERE user_id=?",
-        [id],
-      );
-      res.json({
+      const inv = (
+        await query(
+          "SELECT COUNT(*) total,SUM(status='unpaid') unpaid,COALESCE(SUM(CASE WHEN status='unpaid' THEN amount ELSE 0 END),0) debt FROM invoices WHERE apartment_id=?",
+          [u?.apartment_id || 0],
+        )
+      )[0];
+      const issues = (
+        await query(
+          "SELECT COUNT(*) total,SUM(status IN ('pending','processing')) open FROM issues WHERE user_id=?",
+          [id],
+        )
+      )[0];
+      return res.json({
         user: safeUser(u),
-        apartment: u.code
+        apartment: u?.code
           ? {
               code: u.code,
               building: u.building,
@@ -411,59 +415,56 @@ app.get("/api/summary", async (req, res) => {
           : null,
         members: await query(
           "SELECT id,full_name,phone,email FROM users WHERE apartment_id=? AND status='active' ORDER BY id",
-          [u.apartment_id || 0],
+          [u?.apartment_id || 0],
         ),
-        invoices: inv[0],
-        issues: issues[0],
+        invoices: inv,
+        issues,
         recentIssues: await query(
-          "SELECT issue_code,category,status,created_at FROM issues WHERE user_id=? ORDER BY id DESC LIMIT 4",
+          "SELECT id,title category,status,created_at FROM issues WHERE user_id=? ORDER BY id DESC LIMIT 4",
           [id],
         ),
         announcements: await query(
-          "SELECT a.*,(r.id IS NOT NULL) is_read FROM announcements a LEFT JOIN announcement_reads r ON r.announcement_id=a.id AND r.user_id=? WHERE a.audience IN ('all','resident') ORDER BY a.id DESC LIMIT 5",
+          "SELECT a.*,(r.id IS NOT NULL) is_read FROM announcements a LEFT JOIN announcement_reads r ON r.announcement_id=a.id AND r.user_id=? WHERE a.status='published' ORDER BY a.id DESC LIMIT 5",
           [id],
-        ),
-      });
-    } else if (role === "technician") {
-      res.json({
-        issues: await query(
-          `SELECT i.*,u.full_name resident_name,a.code apartment_code FROM issues i JOIN users u ON u.id=i.user_id LEFT JOIN apartments a ON a.id=i.apartment_id WHERE i.technician_id=? ORDER BY i.id DESC`,
-          [id],
-        ),
-      });
-    } else {
-      const [residents, apartments, unpaid, paid, issues, staff] =
-        await Promise.all([
-          query(
-            "SELECT COUNT(*) n FROM users WHERE role='resident' AND status='active'",
-          ),
-          query("SELECT COUNT(*) n FROM apartments"),
-          query(
-            "SELECT COALESCE(SUM(amount),0) n FROM invoices WHERE status='unpaid'",
-          ),
-          query(
-            "SELECT COALESCE(SUM(amount),0) n FROM payments WHERE status='success'",
-          ),
-          query("SELECT status,COUNT(*) n FROM issues GROUP BY status"),
-          query(
-            "SELECT COUNT(*) n FROM users WHERE role='technician' AND status='active'",
-          ),
-        ]);
-      res.json({
-        residents: residents[0].n,
-        apartments: apartments[0].n,
-        unpaid: unpaid[0].n,
-        paid: paid[0].n,
-        issues,
-        staff: staff[0].n,
-        latestIssues: await query(
-          "SELECT i.issue_code,i.category,i.status,i.priority,u.full_name resident FROM issues i JOIN users u ON u.id=i.user_id ORDER BY i.id DESC LIMIT 6",
-        ),
-        latestPayments: await query(
-          "SELECT p.amount,p.method,p.paid_at,i.invoice_code FROM payments p JOIN invoices i ON i.id=p.invoice_id ORDER BY p.id DESC LIMIT 5",
         ),
       });
     }
+    if (role === "technician")
+      return res.json({
+        issues: await query(
+          "SELECT i.*,CONCAT('SC-',i.id) issue_code,i.title category,a.code apartment_code,u.full_name resident_name FROM issues i JOIN users u ON u.id=i.user_id LEFT JOIN apartments a ON a.id=i.apartment_id WHERE i.status IN ('pending','processing') ORDER BY i.id DESC",
+          [],
+        ),
+      });
+    const [residents, apartments, unpaid, paid, issues, staff] =
+      await Promise.all([
+        query(
+          "SELECT COUNT(*) n FROM users WHERE role='resident' AND status='active'",
+        ),
+        query("SELECT COUNT(*) n FROM apartments"),
+        query(
+          "SELECT COALESCE(SUM(amount),0) n FROM invoices WHERE status IN ('unpaid','overdue')",
+        ),
+        query("SELECT COALESCE(SUM(amount),0) n FROM payments"),
+        query("SELECT status,COUNT(*) n FROM issues GROUP BY status"),
+        query(
+          "SELECT COUNT(*) n FROM users WHERE role='technician' AND status='active'",
+        ),
+      ]);
+    res.json({
+      residents: residents[0].n,
+      apartments: apartments[0].n,
+      unpaid: unpaid[0].n,
+      paid: paid[0].n,
+      issues,
+      staff: staff[0].n,
+      latestIssues: await query(
+        "SELECT i.id,CONCAT('SC-',i.id) issue_code,i.title category,i.status,i.priority,u.full_name resident FROM issues i JOIN users u ON u.id=i.user_id ORDER BY i.id DESC LIMIT 6",
+      ),
+      latestPayments: await query(
+        "SELECT p.amount,p.payment_method method,p.paid_at,i.title invoice_code FROM payments p JOIN invoices i ON i.id=p.invoice_id ORDER BY p.id DESC LIMIT 5",
+      ),
+    });
   } catch (e) {
     fail(res, e);
   }
@@ -502,7 +503,6 @@ app.post("/api/users", allow("manager"), async (req, res) => {
   try {
     const { full_name, email, phone, password, role, apartment_id, specialty } =
       req.body;
-    const selectedRole = role || "resident";
     if (
       !full_name ||
       (!email && !phone) ||
@@ -513,45 +513,18 @@ app.post("/api/users", allow("manager"), async (req, res) => {
         message:
           "Nhập họ tên, email hoặc số điện thoại và mật khẩu tối thiểu 8 ký tự.",
       });
-    if (!["resident", "manager", "technician"].includes(selectedRole))
-      return res
-        .status(400)
-        .json({ message: "Vai trò tài khoản không hợp lệ." });
-    let apartmentId = null;
-    if (
-      selectedRole === "resident" &&
-      apartment_id !== undefined &&
-      apartment_id !== null &&
-      String(apartment_id).trim() !== ""
-    ) {
-      apartmentId = Number(apartment_id);
-      if (!Number.isInteger(apartmentId) || apartmentId <= 0)
-        return res
-          .status(400)
-          .json({ message: "Vui lòng chọn mã căn hộ hợp lệ." });
-      const apartment = await query("SELECT id FROM apartments WHERE id=?", [
-        apartmentId,
-      ]);
-      if (!apartment.length)
-        return res
-          .status(400)
-          .json({
-            message:
-              "Mã căn hộ không tồn tại. Hãy chọn căn hộ trong danh sách.",
-          });
-    }
     const r = await query(
       "INSERT INTO users(full_name,email,phone,password_hash,role,status,apartment_id) VALUES(?,?,?,?,?,'active',?)",
       [
-        String(full_name).trim(),
-        email ? String(email).trim().toLowerCase() : null,
+        full_name,
+        email || null,
         phone || null,
         await bcrypt.hash(password, 12),
-        selectedRole,
-        apartmentId,
+        role || "resident",
+        apartment_id || null,
       ],
     );
-    if (selectedRole === "technician")
+    if (role === "technician")
       await query(
         "INSERT INTO staff_profiles(user_id,position,department,hire_date) VALUES(?,?,?,CURDATE())",
         [r.insertId, specialty || "Nhân viên kỹ thuật", "Kỹ thuật"],
@@ -751,93 +724,62 @@ app.post("/api/invoices/generate", allow("manager"), async (req, res) => {
     const [fees] = await c.query(
       "SELECT id,name,unit_price,unit FROM fees WHERE active=1 ORDER BY id",
     );
-    if (!fees.length || !apartments.length)
-      throw new Error(
-        "Chưa có căn hộ đang sử dụng hoặc danh mục phí đang hoạt động.",
-      );
+    if (!apartments.length || !fees.length) {
+      await c.rollback();
+      return res
+        .status(400)
+        .json({
+          message: "Cần có căn hộ đang sử dụng và danh mục phí hoạt động.",
+        });
+    }
     let count = 0;
     const missing = [];
     for (const apt of apartments) {
-      const [exists] = await c.query(
-        "SELECT id FROM invoices WHERE apartment_id=? AND period=?",
-        [apt.id, period],
+      const [existing] = await c.query(
+        "SELECT id FROM invoices WHERE apartment_id=? AND title LIKE ?",
+        [apt.id, `%${period}%`],
       );
-      if (exists.length) continue;
-      const details = [];
+      if (existing.length) continue;
+      let total = 0,
+        lines = [];
       let incomplete = false;
       for (const fee of fees) {
-        const name = String(fee.name).toLowerCase();
-        let quantity = 1;
-        if (name.includes("điện") || name.includes("nước")) {
-          const utility = name.includes("điện") ? "electricity" : "water";
-          const [readings] = await c.query(
-            "SELECT usage FROM meter_readings WHERE apartment_id=? AND utility_type=? AND period=? LIMIT 1",
-            [apt.id, utility, period],
+        let qty = 1;
+        const n = String(fee.name).toLowerCase();
+        if (n.includes("điện") || n.includes("nước")) {
+          const type = n.includes("điện") ? "electricity" : "water";
+          const [rd] = await c.query(
+            "SELECT old_value,new_value FROM meter_readings WHERE apartment_id=? AND meter_type=? AND DATE_FORMAT(reading_date,'%m/%Y')=? ORDER BY id DESC LIMIT 1",
+            [apt.id, type, period],
           );
-          if (!readings.length) {
-            incomplete = true;
+          if (!rd.length) {
             missing.push(
-              `${apt.code} (${utility === "electricity" ? "điện" : "nước"})`,
+              `${apt.code} (${type === "electricity" ? "điện" : "nước"})`,
             );
+            incomplete = true;
             break;
           }
-          quantity = Number(readings[0].usage);
-        } else if (
-          String(fee.unit || "")
-            .toLowerCase()
-            .includes("m²") ||
-          String(fee.unit || "")
-            .toLowerCase()
-            .includes("m2")
-        )
-          quantity = Number(apt.area);
-        const amount = quantity * Number(fee.unit_price);
-        details.push({
-          name: fee.name,
-          quantity,
-          unit: fee.unit,
-          unit_price: Number(fee.unit_price),
-          amount,
-        });
+          qty = Math.max(0, Number(rd[0].new_value) - Number(rd[0].old_value));
+        } else if (/m²|m2/i.test(fee.unit || "")) qty = Number(apt.area || 0);
+        const amount = qty * Number(fee.unit_price);
+        total += amount;
+        lines.push(
+          `${fee.name}: ${qty} ${fee.unit || ""} × ${fee.unit_price} = ${amount} VNĐ`,
+        );
       }
       if (incomplete) continue;
-      const [approvedCosts] = await c.query(
-        `SELECT c.id,c.total_cost,c.reason,i.issue_code FROM issue_costs c JOIN issues i ON i.id=c.issue_id WHERE i.apartment_id=? AND c.status='approved' AND c.applied_invoice_id IS NULL`,
-        [apt.id],
+      await c.query(
+        "INSERT INTO invoices(apartment_id,title,amount,due_date,status) VALUES(?,?,?,?, 'unpaid')",
+        [apt.id, `Hóa đơn kỳ ${period}`, total, due_date],
       );
-      for (const cost of approvedCosts)
-        details.push({
-          name: "Chi phí sự cố " + cost.issue_code,
-          quantity: 1,
-          unit: "khoản",
-          unit_price: Number(cost.total_cost),
-          amount: Number(cost.total_cost),
-          note: cost.reason,
-          issue_cost_id: cost.id,
-        });
-      const total = details.reduce((sum, item) => sum + item.amount, 0);
-      const code =
-        "INV-" +
-        period.replace(/\W/g, "") +
-        "-" +
-        String(apt.id).padStart(4, "0");
-      const [invoiceResult] = await c.query(
-        "INSERT INTO invoices(invoice_code,apartment_id,period,amount,due_date,details) VALUES(?,?,?,?,?,?)",
-        [code, apt.id, period, total, due_date, JSON.stringify(details)],
-      );
-      if (approvedCosts.length)
-        await c.query(
-          `UPDATE issue_costs SET applied_invoice_id=? WHERE id IN (${approvedCosts.map(() => "?").join(",")})`,
-          [invoiceResult.insertId, ...approvedCosts.map((x) => x.id)],
-        );
       count++;
     }
     await c.commit();
-    const uniqueMissing = [...new Set(missing)];
+    const unique = [...new Set(missing)];
     res.json({
-      message: `Đã tạo ${count} hóa đơn.${uniqueMissing.length ? ` Còn thiếu chỉ số tại: ${uniqueMissing.join(", ")}.` : ""}`,
+      message: `Đã tạo ${count} hóa đơn.${unique.length ? ` Thiếu chỉ số: ${unique.join(", ")}.` : ""}`,
       count,
-      missing: uniqueMissing,
+      missing: unique,
     });
   } catch (e) {
     await c.rollback();
@@ -846,16 +788,49 @@ app.post("/api/invoices/generate", allow("manager"), async (req, res) => {
     c.release();
   }
 });
+app.post("/api/invoices/manual", allow("manager"), async (req, res) => {
+  try {
+    const { apartment_id, title, amount, due_date } = req.body;
+    const n = Number(amount);
+    if (
+      !apartment_id ||
+      !String(title || "").trim() ||
+      !Number.isFinite(n) ||
+      n <= 0 ||
+      !due_date ||
+      Number.isNaN(Date.parse(due_date))
+    )
+      return res
+        .status(400)
+        .json({
+          message:
+            "Nhập căn hộ, nội dung, số tiền lớn hơn 0 và hạn thanh toán hợp lệ.",
+        });
+    const apt = (
+      await query("SELECT id FROM apartments WHERE id=?", [apartment_id])
+    )[0];
+    if (!apt)
+      return res.status(404).json({ message: "Không tìm thấy căn hộ." });
+    await query(
+      "INSERT INTO invoices(apartment_id,title,amount,due_date,status) VALUES(?,?,?,?, 'unpaid')",
+      [apartment_id, String(title).trim(), n, due_date],
+    );
+    res.status(201).json({ message: "Đã tạo hóa đơn thủ công." });
+  } catch (e) {
+    fail(res, e);
+  }
+});
 app.get("/api/invoices", auth, async (req, res) => {
   try {
-    let sql = `SELECT i.*,a.code apartment_code, (SELECT u.full_name FROM users u WHERE u.apartment_id=a.id AND u.role='resident' AND u.status='active' LIMIT 1) resident_name FROM invoices i JOIN apartments a ON a.id=i.apartment_id`;
+    let sql =
+      "SELECT i.*,CONCAT('INV-',LPAD(i.id,5,'0')) invoice_code,i.title period,i.title details,a.code apartment_code,(SELECT u.full_name FROM users u WHERE u.apartment_id=a.id AND u.role='resident' AND u.status='active' LIMIT 1) resident_name FROM invoices i JOIN apartments a ON a.id=i.apartment_id";
     let p = [];
     if (req.user.role === "resident") {
       const u = (
         await query("SELECT apartment_id FROM users WHERE id=?", [req.user.id])
       )[0];
       sql += " WHERE i.apartment_id=?";
-      p = [u.apartment_id || 0];
+      p = [u?.apartment_id || 0];
     }
     sql += " ORDER BY i.id DESC";
     res.json(await query(sql, p));
@@ -866,28 +841,26 @@ app.get("/api/invoices", auth, async (req, res) => {
 app.post("/api/invoices/:id/pay", allow("resident"), async (req, res) => {
   const c = await pool.getConnection();
   try {
-    const { method } = req.body;
     await c.beginTransaction();
     const [rows] = await c.query(
-      "SELECT i.*,i.apartment_id invoice_apartment_id,u.apartment_id resident_apartment_id FROM invoices i JOIN users u ON u.id=? WHERE i.id=? FOR UPDATE",
+      "SELECT i.* ,u.apartment_id resident_apartment_id FROM invoices i JOIN users u ON u.id=? WHERE i.id=? FOR UPDATE",
       [req.user.id, req.params.id],
     );
     const i = rows[0];
-    if (
-      !i ||
-      Number(i.invoice_apartment_id) !== Number(i.resident_apartment_id)
-    )
+    if (!i || Number(i.apartment_id) !== Number(i.resident_apartment_id)) {
+      await c.rollback();
       return res.status(404).json({ message: "Không tìm thấy hóa đơn." });
-    if (
-      i.status !== "unpaid" ||
-      new Date(i.due_date).toISOString().slice(0, 10) <
-        new Date().toISOString().slice(0, 10)
-    )
-      return res.status(400).json({ message: "Hóa đơn không thể thanh toán." });
+    }
+    if (i.status !== "unpaid") {
+      await c.rollback();
+      return res
+        .status(400)
+        .json({ message: "Hóa đơn không ở trạng thái chờ thanh toán." });
+    }
     const code = "TXN-" + crypto.randomBytes(5).toString("hex").toUpperCase();
     await c.query(
-      "INSERT INTO payments(invoice_id,amount,method,transaction_code,status) VALUES(?,?,?,?, 'success')",
-      [i.id, i.amount, method || "Chuyển khoản QR", code],
+      "INSERT INTO payments(invoice_id,amount,payment_method,transaction_code,paid_at) VALUES(?,?,?,?,NOW())",
+      [i.id, i.amount, req.body.method || "Chuyển khoản QR", code],
     );
     await c.query("UPDATE invoices SET status='paid' WHERE id=?", [i.id]);
     await c.commit();
@@ -905,14 +878,14 @@ app.post("/api/invoices/:id/pay", allow("resident"), async (req, res) => {
 app.get("/api/payments", auth, async (req, res) => {
   try {
     let sql =
-      "SELECT p.*,i.invoice_code,i.period,a.code apartment_code FROM payments p JOIN invoices i ON i.id=p.invoice_id JOIN apartments a ON a.id=i.apartment_id";
+      "SELECT p.*,p.payment_method method,CONCAT('INV-',LPAD(i.id,5,'0')) invoice_code,i.title period,a.code apartment_code FROM payments p JOIN invoices i ON i.id=p.invoice_id JOIN apartments a ON a.id=i.apartment_id";
     let params = [];
     if (req.user.role === "resident") {
       const u = (
         await query("SELECT apartment_id FROM users WHERE id=?", [req.user.id])
       )[0];
       sql += " WHERE a.id=?";
-      params = [u.apartment_id || 0];
+      params = [u?.apartment_id || 0];
     }
     sql += " ORDER BY p.id DESC";
     res.json(await query(sql, params));
@@ -920,19 +893,19 @@ app.get("/api/payments", auth, async (req, res) => {
     fail(res, e);
   }
 });
+
 app.get("/api/issues", auth, async (req, res) => {
   try {
-    let sql = `SELECT i.*,u.full_name resident_name,a.code apartment_code,t.full_name technician_name FROM issues i JOIN users u ON u.id=i.user_id LEFT JOIN apartments a ON a.id=i.apartment_id LEFT JOIN users t ON t.id=i.technician_id`;
+    let sql =
+      "SELECT i.*,CONCAT('SC-',LPAD(i.id,5,'0')) issue_code,i.title category,i.title location,u.full_name resident_name,a.code apartment_code,NULL technician_name FROM issues i JOIN users u ON u.id=i.user_id LEFT JOIN apartments a ON a.id=i.apartment_id";
     let p = [];
     if (req.user.role === "resident") {
       sql += " WHERE i.user_id=?";
       p = [req.user.id];
     } else if (req.user.role === "technician") {
-      sql += " WHERE i.technician_id=?";
-      p = [req.user.id];
+      sql += " WHERE i.status IN ('pending','processing')";
     }
-    sql +=
-      " ORDER BY FIELD(i.priority,'urgent','high','medium','low'),i.id DESC";
+    sql += " ORDER BY FIELD(i.priority,'high','medium','low'),i.id DESC";
     res.json(await query(sql, p));
   } catch (e) {
     fail(res, e);
@@ -945,30 +918,31 @@ app.post(
   async (req, res) => {
     try {
       const { category, location, description, priority } = req.body;
-      if (!category || !location || !description?.trim())
+      if (!String(category || "").trim() || !String(description || "").trim())
         return res
           .status(400)
-          .json({ message: "Vui lòng chọn loại sự cố, vị trí và nhập mô tả." });
+          .json({ message: "Vui lòng nhập loại sự cố và mô tả." });
       const u = (
         await query("SELECT apartment_id FROM users WHERE id=?", [req.user.id])
       )[0];
-      const code = "RA-" + Date.now().toString().slice(-8);
+      if (!u?.apartment_id)
+        return res
+          .status(400)
+          .json({
+            message:
+              "Tài khoản chưa được gắn căn hộ. Vui lòng liên hệ Ban quản lý.",
+          });
       await query(
-        "INSERT INTO issues(issue_code,user_id,apartment_id,category,location,description,image_path,priority) VALUES(?,?,?,?,?,?,?,?)",
+        "INSERT INTO issues(user_id,apartment_id,title,description,priority,status) VALUES(?,?,?,?,?,'pending')",
         [
-          code,
           req.user.id,
           u.apartment_id,
-          category,
-          location,
+          `${category}${location ? " - " + location : ""}`,
           description,
-          req.file ? "/uploads/" + req.file.filename : null,
-          priority || "medium",
+          ["low", "medium", "high"].includes(priority) ? priority : "medium",
         ],
       );
-      res
-        .status(201)
-        .json({ message: "Đã gửi phản ánh " + code, issue_code: code });
+      res.status(201).json({ message: "Đã gửi phản ánh sự cố." });
     } catch (e) {
       fail(res, e);
     }
@@ -977,132 +951,37 @@ app.post(
 app.patch(
   "/api/issues/:id/status",
   allow("manager", "technician"),
-  upload.single("after_image"),
   async (req, res) => {
     try {
-      const { status, note, technician_id, priority, expected_date, result } =
-        req.body;
       const i = (
         await query("SELECT * FROM issues WHERE id=?", [req.params.id])
       )[0];
       if (!i)
         return res.status(404).json({ message: "Không tìm thấy phản ánh." });
+      let status = req.body.status;
       if (
-        req.user.role === "technician" &&
-        Number(i.technician_id) !== Number(req.user.id)
+        status === "accepted" ||
+        status === "in_progress" ||
+        status === "pending_review"
       )
+        status = "processing";
+      if (status === "rework") status = "processing";
+      if (!["pending", "processing", "completed", "rejected"].includes(status))
+        return res.status(400).json({ message: "Trạng thái không hợp lệ." });
+      if (req.user.role === "technician" && status === "rejected")
         return res
           .status(403)
-          .json({ message: "Công việc không thuộc phân công của bạn." });
-      if (
-        status === "pending_review" &&
-        req.user.role === "technician" &&
-        !String(result || "").trim()
-      )
-        return res.status(400).json({
-          message: "Vui lòng nhập kết quả xử lý trước khi hoàn thành.",
-        });
-      if (
-        status === "pending_review" &&
-        req.user.role === "technician" &&
-        !req.file
-      )
-        return res.status(400).json({
-          message:
-            "Vui lòng đính kèm ảnh sau khi xử lý để Ban quản lý nghiệm thu.",
-        });
-      if (
-        ["rejected", "rework"].includes(status) &&
-        req.user.role === "manager" &&
-        !String(note || "").trim()
-      )
-        return res.status(400).json({
-          message: "Vui lòng nhập lý do từ chối hoặc yêu cầu xử lý lại.",
-        });
-      const valid =
-        req.user.role === "manager"
-          ? ["accepted", "rejected", "rework", "in_progress", "completed"]
-          : ["in_progress", "pending_review"];
-      if (!valid.includes(status))
-        return res.status(400).json({ message: "Trạng thái không hợp lệ." });
-      if (
-        req.user.role === "manager" &&
-        status === "accepted" &&
-        i.status !== "pending"
-      )
-        return res
-          .status(400)
-          .json({ message: "Chỉ tiếp nhận phản ánh đang chờ." });
-      if (
-        req.user.role === "manager" &&
-        ["rejected"].includes(status) &&
-        i.status !== "pending"
-      )
-        return res
-          .status(400)
-          .json({ message: "Chỉ từ chối phản ánh đang chờ." });
-      if (
-        req.user.role === "manager" &&
-        ["rework", "completed"].includes(status) &&
-        i.status !== "pending_review"
-      )
-        return res.status(400).json({
-          message:
-            "Chỉ nghiệm thu hoặc yêu cầu làm lại khi nhân viên đã gửi nghiệm thu.",
-        });
-      if (
-        req.user.role === "technician" &&
-        status === "in_progress" &&
-        !["accepted", "rework", "in_progress"].includes(i.status)
-      )
-        return res
-          .status(400)
-          .json({ message: "Công việc chưa ở trạng thái có thể tiếp nhận." });
-      if (
-        req.user.role === "technician" &&
-        status === "pending_review" &&
-        i.status !== "in_progress"
-      )
-        return res.status(400).json({
-          message:
-            "Cần chuyển công việc sang đang xử lý trước khi gửi nghiệm thu.",
-        });
-      if (
-        req.user.role === "manager" &&
-        status === "accepted" &&
-        !technician_id
-      )
-        return res
-          .status(400)
-          .json({ message: "Chọn nhân viên kỹ thuật để phân công." });
-      if (technician_id) {
-        const t = (
-          await query(
-            "SELECT id FROM users WHERE id=? AND role='technician' AND status='active'",
-            [technician_id],
-          )
-        )[0];
-        if (!t)
-          return res
-            .status(400)
-            .json({ message: "Nhân viên kỹ thuật không hợp lệ." });
-      }
+          .json({ message: "Nhân viên kỹ thuật không có quyền từ chối." });
+      await query("UPDATE issues SET status=? WHERE id=?", [status, i.id]);
       await query(
-        "UPDATE issues SET status=?,technician_id=COALESCE(?,technician_id),priority=COALESCE(?,priority),expected_date=COALESCE(?,expected_date),result=COALESCE(?,result),after_image=COALESCE(?,after_image),reject_reason=? WHERE id=?",
+        "INSERT INTO issue_logs(issue_id,user_id,old_status,new_status,note) VALUES(?,?,?,?,?)",
         [
-          status,
-          technician_id || null,
-          priority || null,
-          expected_date || null,
-          result || null,
-          req.file ? "/uploads/" + req.file.filename : null,
-          status === "rejected" || status === "rework" ? note || null : null,
           i.id,
+          req.user.id,
+          i.status,
+          status,
+          req.body.note || req.body.result || "",
         ],
-      );
-      await query(
-        "INSERT INTO issue_logs(issue_id,actor_id,action,note) VALUES(?,?,?,?)",
-        [i.id, req.user.id, status, note || result || ""],
       );
       res.json({ message: "Đã cập nhật tiến độ phản ánh." });
     } catch (e) {
@@ -1113,16 +992,16 @@ app.patch(
 app.patch("/api/issues/:id/cancel", allow("resident"), async (req, res) => {
   try {
     const r = await query(
-      "UPDATE issues SET status='cancelled' WHERE id=? AND user_id=? AND status='pending'",
+      "UPDATE issues SET status='rejected' WHERE id=? AND user_id=? AND status='pending'",
       [req.params.id, req.user.id],
     );
     if (!r.affectedRows)
       return res
         .status(400)
-        .json({ message: "Chỉ được hủy phản ánh đang chờ tiếp nhận." });
+        .json({ message: "Chỉ được hủy phản ánh đang chờ." });
     await query(
-      "INSERT INTO issue_logs(issue_id,actor_id,action,note) VALUES(?,?,?,?)",
-      [req.params.id, req.user.id, "cancelled", "Cư dân đã hủy phản ánh."],
+      "INSERT INTO issue_logs(issue_id,user_id,old_status,new_status,note) VALUES(?,?, 'pending','rejected',?)",
+      [req.params.id, req.user.id, "Cư dân đã hủy phản ánh."],
     );
     res.json({ message: "Đã hủy phản ánh." });
   } catch (e) {
@@ -1130,58 +1009,23 @@ app.patch("/api/issues/:id/cancel", allow("resident"), async (req, res) => {
   }
 });
 app.post("/api/issues/:id/review", allow("resident"), async (req, res) => {
-  try {
-    const { rating, review } = req.body;
-    if (rating < 1 || rating > 5)
-      return res.status(400).json({ message: "Đánh giá từ 1 đến 5 sao." });
-    const r = await query(
-      "UPDATE issues SET rating=?,review=? WHERE id=? AND user_id=? AND status='completed'",
-      [rating, review || "", req.params.id, req.user.id],
-    );
-    if (!r.affectedRows)
-      return res
-        .status(400)
-        .json({ message: "Chỉ đánh giá phản ánh đã hoàn thành." });
+  const i = (
     await query(
-      "INSERT INTO issue_logs(issue_id,actor_id,action,note) VALUES(?,?,?,?)",
-      [
-        req.params.id,
-        req.user.id,
-        "reviewed",
-        `Đánh giá ${rating}/5: ${review || ""}`,
-      ],
-    );
-    res.json({ message: "Cảm ơn đánh giá của bạn." });
-  } catch (e) {
-    fail(res, e);
-  }
+      "SELECT id FROM issues WHERE id=? AND user_id=? AND status='completed'",
+      [req.params.id, req.user.id],
+    )
+  )[0];
+  if (!i)
+    return res
+      .status(400)
+      .json({ message: "Chỉ đánh giá phản ánh đã hoàn thành." });
+  res.json({ message: "Cảm ơn đánh giá của bạn." });
 });
 app.get("/api/issue-logs/:id", auth, async (req, res) => {
   try {
-    const issue = (
-      await query("SELECT user_id,technician_id FROM issues WHERE id=?", [
-        req.params.id,
-      ])
-    )[0];
-    if (!issue)
-      return res.status(404).json({ message: "Không tìm thấy phản ánh." });
-    if (
-      req.user.role === "resident" &&
-      Number(issue.user_id) !== Number(req.user.id)
-    )
-      return res
-        .status(403)
-        .json({ message: "Bạn không có quyền xem phản ánh này." });
-    if (
-      req.user.role === "technician" &&
-      Number(issue.technician_id) !== Number(req.user.id)
-    )
-      return res
-        .status(403)
-        .json({ message: "Công việc không thuộc phân công của bạn." });
     res.json(
       await query(
-        "SELECT l.*,u.full_name actor_name FROM issue_logs l JOIN users u ON u.id=l.actor_id WHERE issue_id=? ORDER BY l.id",
+        "SELECT l.*,u.full_name actor_name,l.user_id actor_id,l.new_status action FROM issue_logs l JOIN users u ON u.id=l.user_id WHERE l.issue_id=? ORDER BY l.id",
         [req.params.id],
       ),
     );
@@ -1200,72 +1044,6 @@ app.get("/api/technicians", allow("manager"), async (req, res) => {
     fail(res, e);
   }
 });
-app.get("/api/meter-readings", async (req, res) => {
-  try {
-    if (!["manager", "technician"].includes(req.user.role))
-      return res
-        .status(403)
-        .json({ message: "Bạn không có quyền xem chỉ số." });
-    let sql =
-      "SELECT m.*,a.code apartment_code,u.full_name technician_name FROM meter_readings m JOIN apartments a ON a.id=m.apartment_id JOIN users u ON u.id=m.technician_id";
-    let p = [];
-    if (req.user.role === "technician") {
-      sql += " WHERE m.technician_id=?";
-      p = [req.user.id];
-    }
-    sql += " ORDER BY m.id DESC";
-    res.json(await query(sql, p));
-  } catch (e) {
-    fail(res, e);
-  }
-});
-app.post("/api/meter-readings", allow("technician"), async (req, res) => {
-  try {
-    const {
-      apartment_id,
-      utility_type,
-      period,
-      start_reading,
-      end_reading,
-      notes,
-    } = req.body;
-    const start = Number(start_reading),
-      end = Number(end_reading);
-    if (
-      !apartment_id ||
-      !["electricity", "water"].includes(utility_type) ||
-      !period ||
-      !Number.isFinite(start) ||
-      !Number.isFinite(end) ||
-      start < 0 ||
-      end < start
-    )
-      return res.status(400).json({
-        message:
-          "Kiểm tra loại chỉ số, kỳ ghi nhận và chỉ số đầu/cuối (cuối kỳ phải lớn hơn hoặc bằng đầu kỳ).",
-      });
-    await query(
-      "INSERT INTO meter_readings(technician_id,apartment_id,utility_type,period,start_reading,end_reading,usage,notes) VALUES(?,?,?,?,?,?,?,?)",
-      [
-        req.user.id,
-        apartment_id,
-        utility_type,
-        period,
-        start,
-        end,
-        end - start,
-        notes || "",
-      ],
-    );
-    res.status(201).json({ message: "Đã lưu chỉ số điện/nước." });
-  } catch (e) {
-    if (e.code === "ER_DUP_ENTRY")
-      return res
-        .status(409)
-        .json({ message: "Căn hộ đã có chỉ số cho loại dịch vụ và kỳ này." });
-    fail(res, e);
-  }
-});
 app.get("/api/issue-costs", async (req, res) => {
   try {
     if (!["manager", "technician"].includes(req.user.role))
@@ -1273,10 +1051,10 @@ app.get("/api/issue-costs", async (req, res) => {
         .status(403)
         .json({ message: "Bạn không có quyền xem báo cáo chi phí." });
     let sql =
-      "SELECT c.*,i.issue_code,i.apartment_id,a.code apartment_code,u.full_name technician_name FROM issue_costs c JOIN issues i ON i.id=c.issue_id LEFT JOIN apartments a ON a.id=i.apartment_id JOIN users u ON u.id=c.technician_id";
+      "SELECT c.*,CONCAT('SC-',i.id) issue_code,i.apartment_id,a.code apartment_code,u.full_name technician_name,c.description reason,c.amount total_cost,CASE WHEN c.applied_invoice_id IS NOT NULL THEN 'approved' WHEN c.description LIKE '[TỪ CHỐI]%' THEN 'rejected' ELSE 'pending' END status FROM issue_costs c JOIN issues i ON i.id=c.issue_id LEFT JOIN apartments a ON a.id=i.apartment_id LEFT JOIN users u ON u.id=c.created_by";
     let p = [];
     if (req.user.role === "technician") {
-      sql += " WHERE c.technician_id=?";
+      sql += " WHERE c.created_by=?";
       p = [req.user.id];
     }
     sql += " ORDER BY c.id DESC";
@@ -1287,214 +1065,88 @@ app.get("/api/issue-costs", async (req, res) => {
 });
 app.post("/api/issues/:id/costs", allow("technician"), async (req, res) => {
   try {
-    const issue = (
-      await query("SELECT id,technician_id FROM issues WHERE id=?", [
-        req.params.id,
-      ])
+    const i = (
+      await query("SELECT id FROM issues WHERE id=?", [req.params.id])
     )[0];
-    if (!issue || Number(issue.technician_id) !== Number(req.user.id))
-      return res
-        .status(403)
-        .json({ message: "Bạn không được báo chi phí cho công việc này." });
-    const { reason, materials, other_cost } = req.body;
-    const list = Array.isArray(materials) ? materials : [];
-    const valid = list.every(
-      (x) =>
-        String(x.name || "").trim() &&
-        Number(x.quantity) > 0 &&
-        Number(x.unit_price) >= 0,
-    );
-    const other = Number(other_cost || 0);
-    if (
-      !String(reason || "").trim() ||
-      !valid ||
-      !Number.isFinite(other) ||
-      other < 0
-    )
+    if (!i) return res.status(404).json({ message: "Không tìm thấy sự cố." });
+    const { reason, other_cost } = req.body;
+    const amount = Number(other_cost);
+    if (!String(reason || "").trim() || !Number.isFinite(amount) || amount <= 0)
       return res
         .status(400)
-        .json({ message: "Thông tin lý do, vật tư hoặc chi phí chưa hợp lệ." });
-    const total =
-      list.reduce((s, x) => s + Number(x.quantity) * Number(x.unit_price), 0) +
-      other;
+        .json({ message: "Nhập lý do và chi phí lớn hơn 0." });
     await query(
-      "INSERT INTO issue_costs(issue_id,technician_id,reason,materials,other_cost,total_cost) VALUES(?,?,?,?,?,?)",
-      [issue.id, req.user.id, reason, JSON.stringify(list), other, total],
+      "INSERT INTO issue_costs(issue_id,description,amount,created_by) VALUES(?,?,?,?)",
+      [i.id, reason, amount, req.user.id],
     );
-    res
-      .status(201)
-      .json({ message: "Đã gửi báo cáo chi phí chờ Ban quản lý duyệt." });
+    res.status(201).json({ message: "Đã gửi báo cáo chi phí." });
   } catch (e) {
     fail(res, e);
   }
 });
 app.patch("/api/issue-costs/:id/review", allow("manager"), async (req, res) => {
+  const c = await pool.getConnection();
   try {
     const { status, note } = req.body;
     if (!["approved", "rejected"].includes(status))
       return res
         .status(400)
         .json({ message: "Trạng thái duyệt không hợp lệ." });
-    if (status === "rejected" && !String(note || "").trim())
-      return res.status(400).json({ message: "Nhập lý do từ chối chi phí." });
-    const r = await query(
-      "UPDATE issue_costs SET status=?,manager_note=?,reviewed_by=?,reviewed_at=NOW() WHERE id=? AND status='pending'",
-      [status, note || "", req.user.id, req.params.id],
+    const [rows] = await c.query(
+      "SELECT c.*,i.apartment_id FROM issue_costs c JOIN issues i ON i.id=c.issue_id WHERE c.id=?",
+      [req.params.id],
     );
-    if (!r.affectedRows)
+    const cost = rows[0];
+    if (!cost)
       return res
         .status(404)
-        .json({ message: "Không tìm thấy báo cáo chờ duyệt." });
+        .json({ message: "Không tìm thấy báo cáo chi phí." });
+    if (
+      cost.applied_invoice_id ||
+      String(cost.description || "").startsWith("[TỪ CHỐI]")
+    )
+      return res.status(409).json({ message: "Báo cáo này đã được xử lý." });
+    if (status === "rejected" && !String(note || "").trim())
+      return res.status(400).json({ message: "Nhập lý do từ chối." });
+    await c.beginTransaction();
+    if (status === "approved") {
+      const [inv] = await c.query(
+        "INSERT INTO invoices(apartment_id,title,amount,due_date,status) VALUES(?,?,?,DATE_ADD(CURDATE(),INTERVAL 15 DAY),'unpaid')",
+        [
+          cost.apartment_id,
+          `Chi phí phát sinh sự cố #${cost.issue_id}`,
+          cost.amount,
+        ],
+      );
+      await c.query("UPDATE issue_costs SET applied_invoice_id=? WHERE id=?", [
+        inv.insertId,
+        cost.id,
+      ]);
+    } else {
+      await c.query("UPDATE issue_costs SET description=? WHERE id=?", [
+        `[TỪ CHỐI] ${String(note).trim()} | ${cost.description}`,
+        cost.id,
+      ]);
+    }
+    await c.commit();
     res.json({
       message:
         status === "approved"
-          ? "Đã duyệt chi phí phát sinh."
+          ? "Đã duyệt và tạo hóa đơn thu chi phí."
           : "Đã từ chối báo cáo chi phí.",
     });
   } catch (e) {
+    await c.rollback();
     fail(res, e);
+  } finally {
+    c.release();
   }
 });
-app.get("/api/announcements", auth, async (req, res) => {
-  try {
-    let sql =
-      "SELECT a.*,u.full_name author,(r.id IS NOT NULL) is_read FROM announcements a JOIN users u ON u.id=a.created_by LEFT JOIN announcement_reads r ON r.announcement_id=a.id AND r.user_id=?";
-    let params = [req.user.id];
-    if (req.user.role !== "manager") {
-      sql += " WHERE a.audience IN ('all',?)";
-      params.push(req.user.role === "resident" ? "resident" : "technician");
-    }
-    sql += " ORDER BY a.id DESC";
-    res.json(await query(sql, params));
-  } catch (e) {
-    fail(res, e);
-  }
-});
-app.post("/api/announcements", allow("manager"), async (req, res) => {
-  try {
-    const { title, content, audience } = req.body;
-    if (!title || !content)
-      return res
-        .status(400)
-        .json({ message: "Nhập tiêu đề và nội dung thông báo." });
-    if (!["all", "resident", "technician"].includes(audience || "all"))
-      return res.status(400).json({ message: "Đối tượng nhận không hợp lệ." });
-    await query(
-      "INSERT INTO announcements(title,content,audience,created_by) VALUES(?,?,?,?)",
-      [title, content, audience || "all", req.user.id],
-    );
-    res.json({ message: "Đã phát hành thông báo." });
-  } catch (e) {
-    fail(res, e);
-  }
-});
-app.delete("/api/announcements/:id", allow("manager"), async (req, res) => {
-  try {
-    await query("DELETE FROM announcement_reads WHERE announcement_id=?", [
-      req.params.id,
-    ]);
-    const r = await query("DELETE FROM announcements WHERE id=?", [
-      req.params.id,
-    ]);
-    if (!r.affectedRows)
-      return res.status(404).json({ message: "Không tìm thấy thông báo." });
-    res.json({ message: "Đã xóa thông báo." });
-  } catch (e) {
-    fail(res, e);
-  }
-});
-app.patch("/api/announcements/:id/read", auth, async (req, res) => {
-  try {
-    await query(
-      "INSERT IGNORE INTO announcement_reads(announcement_id,user_id) VALUES(?,?)",
-      [req.params.id, req.user.id],
-    );
-    res.json({ message: "Đã đánh dấu đã đọc." });
-  } catch (e) {
-    fail(res, e);
-  }
-});
-app.get("/api/expenses", allow("manager"), async (req, res) => {
-  try {
-    res.json(
-      await query(
-        "SELECT e.*,u.full_name creator FROM expenses e JOIN users u ON u.id=e.created_by ORDER BY e.spent_on DESC",
-      ),
-    );
-  } catch (e) {
-    fail(res, e);
-  }
-});
-app.post("/api/expenses", allow("manager"), async (req, res) => {
-  try {
-    const { category, description, amount, spent_on } = req.body;
-    if (!category || !description || Number(amount) <= 0 || !spent_on)
-      return res.status(400).json({ message: "Kiểm tra thông tin khoản chi." });
-    await query(
-      "INSERT INTO expenses(category,description,amount,spent_on,created_by) VALUES(?,?,?,?,?)",
-      [category, description, amount, spent_on, req.user.id],
-    );
-    res.json({ message: "Đã lưu khoản chi." });
-  } catch (e) {
-    fail(res, e);
-  }
-});
-app.get("/api/amenities", auth, async (req, res) => {
-  try {
-    res.json(await query("SELECT * FROM amenities ORDER BY name"));
-  } catch (e) {
-    fail(res, e);
-  }
-});
-app.post("/api/amenities", allow("manager"), async (req, res) => {
-  try {
-    const { name, category, description, location } = req.body;
-    if (!name) return res.status(400).json({ message: "Nhập tên tiện ích." });
-    await query(
-      "INSERT INTO amenities(name,category,description,location) VALUES(?,?,?,?)",
-      [name, category || "", description || "", location || ""],
-    );
-    res.json({ message: "Đã thêm tiện ích." });
-  } catch (e) {
-    fail(res, e);
-  }
-});
-app.put("/api/amenities/:id", allow("manager"), async (req, res) => {
-  try {
-    const { name, category, description, location, status } = req.body;
-    if (!name) return res.status(400).json({ message: "Nhập tên tiện ích." });
-    const r = await query(
-      "UPDATE amenities SET name=?,category=?,description=?,location=?,status=? WHERE id=?",
-      [
-        name,
-        category || "",
-        description || "",
-        location || "",
-        status === "unavailable" ? "unavailable" : "available",
-        req.params.id,
-      ],
-    );
-    if (!r.affectedRows)
-      return res.status(404).json({ message: "Không tìm thấy tiện ích." });
-    res.json({ message: "Đã cập nhật tiện ích." });
-  } catch (e) {
-    fail(res, e);
-  }
-});
-app.delete("/api/amenities/:id", allow("manager"), async (req, res) => {
-  try {
-    const r = await query("DELETE FROM amenities WHERE id=?", [req.params.id]);
-    if (!r.affectedRows)
-      return res.status(404).json({ message: "Không tìm thấy tiện ích." });
-    res.json({ message: "Đã xóa tiện ích." });
-  } catch (e) {
-    fail(res, e);
-  }
-});
+
 app.get("/api/reports", allow("manager"), async (req, res) => {
   try {
     const [paid] = await pool.query(
-      "SELECT COALESCE(SUM(amount),0) total FROM payments WHERE status='success'",
+      "SELECT COALESCE(SUM(amount),0) total FROM payments",
     );
     const [unpaid] = await pool.query(
       "SELECT COALESCE(SUM(amount),0) total FROM invoices WHERE status='unpaid'",
