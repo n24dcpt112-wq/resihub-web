@@ -3352,26 +3352,101 @@ function Profile({ user, data }) {
     </div>
   );
 }
-function Reports({ data }) {
+function Reports({ data, api, note }) {
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [report, setReport] = useState(data || null);
+  const [loading, setLoading] = useState(false);
+  useEffect(() => setReport(data || null), [data]);
+  const applyRange = async (e) => {
+    e.preventDefault();
+    if (from && to && from > to)
+      return note("Ngày bắt đầu không được sau ngày kết thúc.");
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (from) params.set("from", from);
+      if (to) params.set("to", to);
+      setReport(await api("/reports" + (params.size ? `?${params}` : "")));
+    } catch (error) {
+      note(error.message || "Không tải được báo cáo.");
+    } finally {
+      setLoading(false);
+    }
+  };
+  const resetRange = async () => {
+    setFrom("");
+    setTo("");
+    setLoading(true);
+    try {
+      setReport(await api("/reports"));
+    } catch (error) {
+      note(error.message || "Không tải được báo cáo.");
+    } finally {
+      setLoading(false);
+    }
+  };
   return (
     <div className="page">
       <small className="eyebrow">PHÂN TÍCH DỮ LIỆU</small>
       <h1>Báo cáo & thống kê thu chi</h1>
+      <form className="panel report-filter" onSubmit={applyRange}>
+        <div className="report-filter-title">
+          <CalendarDays size={19} />
+          <b>Lọc kỳ báo cáo</b>
+        </div>
+        <label>
+          {" "}
+          Từ ngày{" "}
+          <input
+            type="date"
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+          />
+        </label>
+        <label>
+          {" "}
+          Đến ngày{" "}
+          <input
+            type="date"
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+          />
+        </label>
+        <div className="report-filter-actions">
+          <button className="primary" type="submit" disabled={loading}>
+            {loading ? "Đang tải…" : "Áp dụng"}
+          </button>
+          <button
+            className="secondary"
+            type="button"
+            onClick={resetRange}
+            disabled={loading}
+          >
+            Đặt lại
+          </button>
+        </div>
+      </form>
       <div className="stats">
         {[
-          [Wallet, "Tổng thu", money(data?.revenue), "green"],
-          [AlertCircle, "Công nợ", money(data?.debt), "gold"],
-          [Package, "Tổng chi", money(data?.expenses), "purple"],
-          [ChartNoAxesCombined, "Chênh lệch", money(data?.balance), "blue"],
+          [Wallet, "Tổng thu", money(report?.revenue), "green"],
+          [AlertCircle, "Công nợ", money(report?.debt), "gold"],
+          [Package, "Tổng chi đã duyệt", money(report?.expenses), "purple"],
+          [
+            ChartNoAxesCombined,
+            "Chênh lệch thu – chi",
+            money(report?.balance),
+            "blue",
+          ],
         ].map(([I, t, v, c]) => (
-          <Stat Icon={I} title={t} value={v} tone={c} />
+          <Stat key={t} Icon={I} title={t} value={v} tone={c} />
         ))}
       </div>
       <div className="columns">
         <section className="panel">
           <PanelTitle title="Doanh thu theo tháng" />
           <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={data?.byMonth || []}>
+            <BarChart data={report?.byMonth || []}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="month" />
               <YAxis />
@@ -3379,15 +3454,24 @@ function Reports({ data }) {
               <Bar dataKey="revenue" fill="#397bd5" radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
+          {!(report?.byMonth || []).length && (
+            <p className="empty-hint">
+              Chưa có dữ liệu doanh thu trong kỳ đã chọn.
+            </p>
+          )}
         </section>
         <section className="panel">
           <PanelTitle title="Sự cố theo trạng thái" />
-          {(data?.byIssue || []).map((x) => (
-            <div className="line">
-              {labels[x.status] || x.status}
-              <b>{x.count}</b>
-            </div>
-          ))}
+          {(report?.byIssue || []).length ? (
+            report.byIssue.map((x) => (
+              <div className="line" key={x.status}>
+                {labels[x.status] || x.status}
+                <b>{x.count}</b>
+              </div>
+            ))
+          ) : (
+            <p className="empty-hint">Chưa có dữ liệu sự cố.</p>
+          )}
         </section>
       </div>
     </div>

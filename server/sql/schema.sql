@@ -73,8 +73,10 @@ CREATE TABLE IF NOT EXISTS issues (
   apartment_id INT NOT NULL,
   title VARCHAR(150) NOT NULL,
   description TEXT NULL,
-  status ENUM('pending','assigned','processing','pending_review','completed','rejected') DEFAULT 'pending',
-  priority ENUM('low','medium','high') DEFAULT 'medium',
+  status ENUM('pending','assigned','processing','pending_review','completed','rejected','cancelled') DEFAULT 'pending',
+  category VARCHAR(80) NULL,
+  location VARCHAR(180) NULL,
+  priority ENUM('low','medium','high','urgent') DEFAULT 'medium',
   technician_id INT NULL,
   expected_date DATE NULL,
   result TEXT NULL,
@@ -167,5 +169,11 @@ CREATE TABLE IF NOT EXISTS expenses (
   category VARCHAR(80) NULL,
   description TEXT NULL,
   created_by INT NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  incurred_at DATE NULL,
+  status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+  approved_by INT NULL,
+  approved_at DATETIME NULL,
+  rejection_reason TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_expenses_status_date (status,incurred_at)
 );

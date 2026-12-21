@@ -411,7 +411,7 @@ app.get("/api/summary", auth, async (req, res) => {
       )[0];
       const issues = (
         await query(
-          "SELECT COUNT(*) total,SUM(status IN ('pending','processing')) open FROM issues WHERE user_id=?",
+          "SELECT COUNT(*) total,SUM(status IN ('assigned','processing','pending_review')) open FROM issues WHERE user_id=?",
           [id],
         )
       )[0];
@@ -432,7 +432,7 @@ app.get("/api/summary", auth, async (req, res) => {
         invoices: inv,
         issues,
         recentIssues: await query(
-          "SELECT id,title category,status,created_at FROM issues WHERE user_id=? ORDER BY id DESC LIMIT 4",
+          "SELECT id,COALESCE(category,title) category,location,status,created_at FROM issues WHERE user_id=? ORDER BY id DESC LIMIT 4",
           [id],
         ),
         announcements: await query(
@@ -444,7 +444,7 @@ app.get("/api/summary", auth, async (req, res) => {
     if (role === "technician")
       return res.json({
         issues: await query(
-          "SELECT i.*,CONCAT('SC-',i.id) issue_code,i.title category,i.title location,a.code apartment_code,u.full_name resident_name FROM issues i JOIN users u ON u.id=i.user_id LEFT JOIN apartments a ON a.id=i.apartment_id WHERE i.technician_id=? AND i.status IN ('assigned','processing','pending_review','completed') ORDER BY i.id DESC",
+          "SELECT i.*,CONCAT('SC-',i.id) issue_code,COALESCE(i.category,i.title) category,COALESCE(i.location,a.code) location,a.code apartment_code,u.full_name resident_name FROM issues i JOIN users u ON u.id=i.user_id LEFT JOIN apartments a ON a.id=i.apartment_id WHERE i.technician_id=? AND i.status IN ('assigned','processing','pending_review','completed') ORDER BY i.id DESC",
           [id],
         ),
       });
@@ -1209,7 +1209,7 @@ app.get("/api/payments", auth, async (req, res) => {
 app.get("/api/issues", auth, async (req, res) => {
   try {
     let sql =
-      "SELECT i.*,CONCAT('SC-',LPAD(i.id,5,'0')) issue_code,i.title category,i.title location,u.full_name resident_name,a.code apartment_code,t.full_name technician_name FROM issues i JOIN users u ON u.id=i.user_id LEFT JOIN apartments a ON a.id=i.apartment_id LEFT JOIN users t ON t.id=i.technician_id";
+      "SELECT i.*,CONCAT('SC-',LPAD(i.id,5,'0')) issue_code,COALESCE(i.category,i.title) category,COALESCE(i.location,a.code) location,u.full_name resident_name,a.code apartment_code,t.full_name technician_name FROM issues i JOIN users u ON u.id=i.user_id LEFT JOIN apartments a ON a.id=i.apartment_id LEFT JOIN users t ON t.id=i.technician_id";
     let p = [];
     if (req.user.role === "resident") {
       sql += " WHERE i.user_id=?";
@@ -1219,7 +1219,8 @@ app.get("/api/issues", auth, async (req, res) => {
         " WHERE i.technician_id=? AND i.status IN ('assigned','processing','pending_review','completed')";
       p = [req.user.id];
     }
-    sql += " ORDER BY FIELD(i.priority,'high','medium','low'),i.id DESC";
+    sql +=
+      " ORDER BY FIELD(i.priority,'urgent','high','medium','low'),COALESCE(i.expected_date,'9999-12-31'),i.id DESC";
     res.json(await query(sql, p));
   } catch (e) {
     fail(res, e);
@@ -1246,13 +1247,17 @@ app.post(
         });
       const imagePath = req.file ? `/uploads/${req.file.filename}` : null;
       const result = await query(
-        "INSERT INTO issues(user_id,apartment_id,title,description,priority,status,image_path) VALUES(?,?,?,?,?,'pending',?)",
+        "INSERT INTO issues(user_id,apartment_id,title,category,location,description,priority,status,image_path) VALUES(?,?,?,?,?,?,?,'pending',?)",
         [
           req.user.id,
           u.apartment_id,
-          `${String(category).trim()}${location ? " - " + String(location).trim() : ""}`,
+          String(category).trim(),
+          String(category).trim(),
+          String(location || "").trim(),
           String(description).trim(),
-          ["low", "medium", "high"].includes(priority) ? priority : "medium",
+          ["low", "medium", "high", "urgent"].includes(priority)
+            ? priority
+            : "medium",
           imagePath,
         ],
       );
@@ -1301,7 +1306,9 @@ app.patch(
         const expectedDate = req.body.expected_date || null;
         if (expectedDate && Number.isNaN(Date.parse(expectedDate)))
           return res.status(400).json({ message: "Hạn xử lý không hợp lệ." });
-        const priority = ["low", "medium", "high"].includes(req.body.priority)
+        const priority = ["low", "medium", "high", "urgent"].includes(
+          req.body.priority,
+        )
           ? req.body.priority
           : issue.priority;
         await query(
@@ -1452,7 +1459,7 @@ app.patch(
 app.patch("/api/issues/:id/cancel", allow("resident"), async (req, res) => {
   try {
     const r = await query(
-      "UPDATE issues SET status='rejected' WHERE id=? AND user_id=? AND status='pending'",
+      "UPDATE issues SET status='cancelled' WHERE id=? AND user_id=? AND status='pending'",
       [req.params.id, req.user.id],
     );
     if (!r.affectedRows)
@@ -1460,7 +1467,7 @@ app.patch("/api/issues/:id/cancel", allow("resident"), async (req, res) => {
         .status(400)
         .json({ message: "Chỉ được hủy phản ánh đang chờ." });
     await query(
-      "INSERT INTO issue_logs(issue_id,user_id,old_status,new_status,note) VALUES(?,?, 'pending','rejected',?)",
+      "INSERT INTO issue_logs(issue_id,user_id,old_status,new_status,note) VALUES(?,?, 'pending','cancelled',?)",
       [req.params.id, req.user.id, "Cư dân đã hủy phản ánh."],
     );
     res.json({ message: "Đã hủy phản ánh." });
@@ -1998,28 +2005,136 @@ app.delete(
   },
 );
 
+// Khoản chi vận hành nội bộ: chỉ khoản đã duyệt mới được tính vào báo cáo tài chính.
+app.get("/api/expenses", allow("manager"), async (req, res) => {
+  try {
+    const rows = await query(
+      `SELECT e.*, creator.full_name creator_name, approver.full_name approver_name
+       FROM expenses e LEFT JOIN users creator ON creator.id=e.created_by
+       LEFT JOIN users approver ON approver.id=e.approved_by ORDER BY e.incurred_at DESC,e.id DESC`,
+    );
+    res.json(rows);
+  } catch (e) {
+    fail(res, e);
+  }
+});
+app.post("/api/expenses", allow("manager"), async (req, res) => {
+  try {
+    const title = String(req.body.title || "").trim();
+    const category = String(req.body.category || "Khác").trim();
+    const description = String(req.body.description || "").trim();
+    const amount = Number(req.body.amount);
+    const incurredAt =
+      req.body.incurred_at || new Date().toISOString().slice(0, 10);
+    const allowedCategories = [
+      "Bảo trì/sửa chữa",
+      "Vệ sinh",
+      "An ninh",
+      "Vận hành",
+      "Điện nước khu vực chung",
+      "Khác",
+    ];
+    if (
+      !title ||
+      title.length > 150 ||
+      !allowedCategories.includes(category) ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(incurredAt) ||
+      Number.isNaN(Date.parse(incurredAt))
+    )
+      return res
+        .status(400)
+        .json({
+          message:
+            "Nhập nội dung, loại chi, ngày phát sinh và số tiền hợp lệ (lớn hơn 0).",
+        });
+    const result = await query(
+      `INSERT INTO expenses(title,amount,category,description,created_by,incurred_at,status)
+       VALUES(?,?,?,?,?,?,'pending')`,
+      [title, amount, category, description || null, req.user.id, incurredAt],
+    );
+    res
+      .status(201)
+      .json({
+        message: "Đã ghi nhận khoản chi, đang chờ duyệt.",
+        id: result.insertId,
+      });
+  } catch (e) {
+    fail(res, e);
+  }
+});
+app.patch("/api/expenses/:id/review", allow("manager"), async (req, res) => {
+  try {
+    const status = String(req.body.status || "");
+    const reason = String(req.body.reason || "").trim();
+    if (!["approved", "rejected"].includes(status))
+      return res
+        .status(400)
+        .json({ message: "Trạng thái duyệt không hợp lệ." });
+    if (status === "rejected" && !reason)
+      return res.status(400).json({ message: "Nhập lý do từ chối khoản chi." });
+    const result = await query(
+      `UPDATE expenses SET status=?,approved_by=?,approved_at=NOW(),rejection_reason=?
+       WHERE id=? AND status='pending'`,
+      [
+        status,
+        req.user.id,
+        status === "rejected" ? reason : null,
+        req.params.id,
+      ],
+    );
+    if (!result.affectedRows)
+      return res
+        .status(409)
+        .json({ message: "Khoản chi không tồn tại hoặc đã được xử lý." });
+    res.json({
+      message:
+        status === "approved" ? "Đã duyệt khoản chi." : "Đã từ chối khoản chi.",
+    });
+  } catch (e) {
+    fail(res, e);
+  }
+});
 app.get("/api/reports", allow("manager"), async (req, res) => {
   try {
+    const from = req.query.from ? String(req.query.from) : null;
+    const to = req.query.to ? String(req.query.to) : null;
+    const validDate = (v) =>
+      !v || (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)));
+    if (!validDate(from) || !validDate(to) || (from && to && from > to))
+      return res
+        .status(400)
+        .json({ message: "Khoảng thời gian báo cáo không hợp lệ." });
+    const dateClause = (column) =>
+      `${column} >= COALESCE(?, '1000-01-01') AND ${column} < DATE_ADD(COALESCE(?, '9999-12-31'), INTERVAL 1 DAY)`;
     const [paid] = await pool.query(
-      "SELECT COALESCE(SUM(amount),0) total FROM payments",
+      `SELECT COALESCE(SUM(amount),0) total FROM payments WHERE ${dateClause("paid_at")}`,
+      [from, to],
     );
-    const [unpaid] = await pool.query(
-      "SELECT COALESCE(SUM(amount),0) total FROM invoices WHERE status='unpaid'",
+    const [debt] = await pool.query(
+      `SELECT COALESCE(SUM(GREATEST(i.amount-COALESCE(p.total,0),0)),0) total
+       FROM invoices i LEFT JOIN (SELECT invoice_id,SUM(amount) total FROM payments GROUP BY invoice_id) p ON p.invoice_id=i.id
+       WHERE i.status<>'paid' AND GREATEST(i.amount-COALESCE(p.total,0),0)>0`,
     );
     const [expenses] = await pool.query(
-      "SELECT COALESCE(SUM(amount),0) total FROM expenses",
+      `SELECT COALESCE(SUM(amount),0) total FROM expenses WHERE status='approved' AND ${dateClause("incurred_at")}`,
+      [from, to],
     );
     const byIssue = await query(
       "SELECT status,COUNT(*) count FROM issues GROUP BY status",
     );
     const byMonth = await query(
-      "SELECT DATE_FORMAT(paid_at,'%m/%Y') month,SUM(amount) revenue FROM payments WHERE paid_at>=DATE_SUB(CURDATE(),INTERVAL 6 MONTH) GROUP BY DATE_FORMAT(paid_at,'%Y-%m'),DATE_FORMAT(paid_at,'%m/%Y') ORDER BY MIN(paid_at)",
+      `SELECT DATE_FORMAT(paid_at,'%m/%Y') month,SUM(amount) revenue FROM payments
+       WHERE paid_at>=COALESCE(?,DATE_SUB(CURDATE(),INTERVAL 6 MONTH)) AND paid_at<DATE_ADD(COALESCE(?,CURDATE()),INTERVAL 1 DAY)
+       GROUP BY DATE_FORMAT(paid_at,'%Y-%m'),DATE_FORMAT(paid_at,'%m/%Y') ORDER BY MIN(paid_at)`,
+      [from, to],
     );
     res.json({
       revenue: paid[0].total,
-      debt: unpaid[0].total,
+      debt: debt[0].total,
       expenses: expenses[0].total,
-      balance: paid[0].total - expenses[0].total,
+      balance: Number(paid[0].total) - Number(expenses[0].total),
       byIssue,
       byMonth,
     });
@@ -2036,6 +2151,8 @@ app.use((err, req, res, next) => {
 async function ensureRuntimeSchema() {
   const columns = [
     ["technician_id", "INT NULL"],
+    ["category", "VARCHAR(80) NULL"],
+    ["location", "VARCHAR(180) NULL"],
     ["expected_date", "DATE NULL"],
     ["result", "TEXT NULL"],
     ["after_image", "VARCHAR(255) NULL"],
@@ -2052,9 +2169,43 @@ async function ensureRuntimeSchema() {
     if (!names.has(name))
       await query(`ALTER TABLE issues ADD COLUMN ${name} ${definition}`);
   }
-  await query("UPDATE issues SET status='pending' WHERE status IS NULL");
+  const expenseColumns = await query(
+    "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='expenses'",
+  );
+  const expenseNames = new Set(expenseColumns.map((x) => x.COLUMN_NAME));
+  const expenseMigrations = [
+    ["incurred_at", "DATE NULL"],
+    [
+      "status",
+      "ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending'",
+    ],
+    ["approved_by", "INT NULL"],
+    ["approved_at", "DATETIME NULL"],
+    ["rejection_reason", "TEXT NULL"],
+  ];
+  const hadExpenseStatus = expenseNames.has("status");
+  for (const [name, definition] of expenseMigrations) {
+    if (!expenseNames.has(name))
+      await query(`ALTER TABLE expenses ADD COLUMN ${name} ${definition}`);
+  }
   await query(
-    "ALTER TABLE issues MODIFY status ENUM('pending','assigned','processing','pending_review','completed','rejected') NOT NULL DEFAULT 'pending'",
+    "UPDATE expenses SET incurred_at=DATE(created_at) WHERE incurred_at IS NULL",
+  );
+  // Dữ liệu khoản chi cũ đã được dùng trong báo cáo trước đây nên giữ trạng thái đã xác nhận.
+  if (!hadExpenseStatus)
+    await query(
+      "UPDATE expenses SET status='approved',approved_at=created_at WHERE status='pending'",
+    );
+  await query("UPDATE issues SET status='pending' WHERE status IS NULL");
+  await query("UPDATE issues SET category=title WHERE category IS NULL");
+  await query(
+    "UPDATE issues SET location=SUBSTRING_INDEX(title,' - ',-1) WHERE location IS NULL AND title LIKE '% - %'",
+  );
+  await query(
+    "ALTER TABLE issues MODIFY priority ENUM('low','medium','high','urgent') NOT NULL DEFAULT 'medium'",
+  );
+  await query(
+    "ALTER TABLE issues MODIFY status ENUM('pending','assigned','processing','pending_review','completed','rejected','cancelled') NOT NULL DEFAULT 'pending'",
   );
   await query(`
     CREATE TABLE IF NOT EXISTS invoice_items (
