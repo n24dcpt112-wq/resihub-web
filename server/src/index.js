@@ -1297,7 +1297,7 @@ app.get("/api/payments", auth, async (req, res) => {
   }
 });
 
-app.get("/api/issues", auth, async (req, res) => {
+sql += " ORDER BY i.id DESC";
   try {
     let sql =
       "SELECT i.*,CONCAT('SC-',LPAD(i.id,5,'0')) issue_code,COALESCE(i.category,i.title) category,COALESCE(i.location,a.code) location,u.full_name resident_name,a.code apartment_code,t.full_name technician_name FROM issues i JOIN users u ON u.id=i.user_id LEFT JOIN apartments a ON a.id=i.apartment_id LEFT JOIN users t ON t.id=i.technician_id";
