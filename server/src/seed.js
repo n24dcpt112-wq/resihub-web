@@ -88,8 +88,6 @@ async function seed() {
     const demoFees = [
       ["Phí quản lý", 8000, "m²"],
       ["Phí gửi xe", 100000, "tháng"],
-      ["Tiền nước", 15000, "m³"],
-      ["Tiền điện", 3500, "kWh"],
     ];
 
     for (const fee of demoFees) {

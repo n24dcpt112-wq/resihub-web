@@ -47,7 +47,7 @@ button {
   display: block;
 }
 .brand small {
-  font-size: 10px;
+  font-size: 13px;
   color: #b8cce4;
   display: block;
 }
@@ -63,7 +63,7 @@ button {
   font-weight: 800;
 }
 .nav-caption {
-  font-size: 10px;
+  font-size: 13px;
   letter-spacing: 1.3px;
   color: #91aed0;
   padding: 0 13px;
@@ -80,7 +80,7 @@ button {
   align-items: center;
   gap: 13px;
   text-align: left;
-  font-size: 12px;
+  font-size: 14px;
   width: 100%;
 }
 .nav:hover,
@@ -107,10 +107,10 @@ button {
   color: #9acbff;
 }
 .security b {
-  font-size: 12px;
+  font-size: 14px;
 }
 .security small {
-  font-size: 10px;
+  font-size: 13px;
   color: #b8cce4;
   line-height: 1.5;
 }
@@ -133,7 +133,7 @@ button {
   top: 0;
   z-index: 3;
   color: #728198;
-  font-size: 12px;
+  font-size: 14px;
 }
 .top i {
   font-style: normal;
@@ -151,11 +151,11 @@ button {
   margin-right: 13px;
 }
 .who b {
-  font-size: 11px;
+  font-size: 14px;
   display: block;
 }
 .who small {
-  font-size: 10px;
+  font-size: 13px;
   color: #8290a3;
 }
 .avatar {
@@ -192,10 +192,10 @@ button {
 .welcome p {
   margin: 0;
   color: #8290a3;
-  font-size: 12px;
+  font-size: 14px;
 }
 .eyebrow {
-  font-size: 9px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: 1.2px;
   color: #7d93ae;
@@ -210,7 +210,7 @@ button {
 .approve {
   border-radius: 8px;
   padding: 11px 15px;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -265,7 +265,7 @@ button {
   border: 0;
   outline: 0;
   width: 100%;
-  font-size: 11px;
+  font-size: 14px;
 }
 .toolbar select,
 .modal select,
@@ -275,7 +275,7 @@ button {
   border-radius: 8px;
   padding: 10px 13px;
   color: #526781;
-  font-size: 11px;
+  font-size: 14px;
 }
 .stats {
   display: grid;
@@ -296,7 +296,7 @@ button {
   justify-content: space-between;
   align-items: center;
   color: #788ba3;
-  font-size: 11px;
+  font-size: 14px;
 }
 .stat > div svg {
   padding: 9px;
@@ -311,7 +311,7 @@ button {
   color: #1c3555;
 }
 .stat small {
-  font-size: 10px;
+  font-size: 13px;
   color: #99a6b7;
 }
 .stat.blue svg {
@@ -351,7 +351,7 @@ button {
 }
 .panel-title h3,
 .panel h3 {
-  font-size: 13px;
+  font-size: 15px;
   margin: 0;
   color: #233c5d;
 }
@@ -362,7 +362,7 @@ button {
   gap: 4px;
   background: transparent;
   color: #3977c2;
-  font-size: 10px;
+  font-size: 13px;
 }
 .apt {
   display: flex;
@@ -383,12 +383,12 @@ button {
   color: #203b5c;
 }
 .apt span {
-  font-size: 11px;
+  font-size: 14px;
   color: #617995;
   margin: 5px 0;
 }
 .apt small {
-  font-size: 10px;
+  font-size: 13px;
   color: #8b9aab;
 }
 .notice {
@@ -412,11 +412,11 @@ button {
   background: #cbd5e1;
 }
 .notice b {
-  font-size: 11px;
+  font-size: 14px;
   display: block;
 }
 .notice small {
-  font-size: 10px;
+  font-size: 13px;
   color: #91a0b2;
   display: block;
   margin-top: 4px;
@@ -427,7 +427,7 @@ button {
   align-items: center;
   padding: 12px 0;
   border-bottom: 1px solid #eef2f6;
-  font-size: 11px;
+  font-size: 14px;
 }
 .date-pill {
   display: flex;
@@ -437,7 +437,7 @@ button {
   border-radius: 8px;
   background: #fff;
   color: #69819d;
-  font-size: 11px;
+  font-size: 14px;
 }
 .table-wrap {
   background: #fff;
@@ -454,7 +454,7 @@ th {
   text-align: left;
   background: #f6f9fd;
   color: #7c8da4;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 600;
   padding: 14px 16px;
 }
@@ -462,7 +462,7 @@ td {
   padding: 14px 16px;
   border-top: 1px solid #edf1f6;
   color: #4d6079;
-  font-size: 10px;
+  font-size: 13px;
 }
 td b {
   color: #233d5e;
@@ -473,7 +473,7 @@ td b {
   border-radius: 20px;
   background: #edf3fa;
   color: #63778e;
-  font-size: 9px;
+  font-size: 13px;
   white-space: nowrap;
 }
 .s-pending,
@@ -501,7 +501,7 @@ td b {
   color: #c45a57;
 }
 .priority {
-  font-size: 9px;
+  font-size: 13px;
   color: #8291a4;
 }
 .p-urgent,
@@ -524,13 +524,13 @@ td b {
 .announcement p,
 .amenity p,
 .issue p {
-  font-size: 11px;
+  font-size: 14px;
   color: #71839a;
   line-height: 1.7;
 }
 .announcement > small,
 .amenity > small {
-  font-size: 10px;
+  font-size: 13px;
   color: #93a2b4;
 }
 .amenity > svg {
@@ -546,7 +546,7 @@ td b {
   background: transparent;
   padding: 12px 3px;
   color: #7e8da1;
-  font-size: 11px;
+  font-size: 14px;
   border-bottom: 2px solid transparent;
 }
 .tabs button.active {
@@ -565,7 +565,7 @@ td b {
   justify-content: space-between;
 }
 .invoice-top > small {
-  font-size: 10px;
+  font-size: 13px;
   color: #8b9bb0;
 }
 .invoice h3 {
@@ -573,12 +573,12 @@ td b {
   margin: 0;
 }
 .invoice p {
-  font-size: 10px;
+  font-size: 13px;
   color: #7b8ca1;
   margin: 0;
 }
 .invoice > small {
-  font-size: 10px;
+  font-size: 13px;
   color: #93a2b4;
   margin-top: 7px;
 }
@@ -598,7 +598,7 @@ td b {
   display: flex;
   gap: 15px;
   align-items: center;
-  font-size: 10px;
+  font-size: 13px;
   color: #7f90a4;
   margin: 12px 0;
 }
@@ -637,7 +637,7 @@ td b {
 .auth label,
 .settings label {
   display: block;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 600;
   color: #5f738d;
   margin: 13px 0 6px;
@@ -652,7 +652,7 @@ td b {
   border: 1px solid #dfe7f0;
   border-radius: 8px;
   outline: none;
-  font-size: 11px;
+  font-size: 14px;
   color: #304964;
   background: white;
 }
@@ -676,7 +676,7 @@ td b {
   color: #71839a;
 }
 .modal > p {
-  font-size: 11px;
+  font-size: 14px;
   color: #70829a;
   line-height: 1.6;
 }
@@ -699,11 +699,11 @@ td b {
   color: #3978c5;
 }
 .qr small {
-  font-size: 10px;
+  font-size: 13px;
 }
 .muted {
   color: #8a99aa;
-  font-size: 10px;
+  font-size: 13px;
 }
 .settings {
   max-width: 620px;
@@ -733,13 +733,13 @@ td b {
   margin: 0 0 5px;
 }
 .profile p {
-  font-size: 11px;
+  font-size: 14px;
 }
 .empty {
   padding: 38px;
   text-align: center;
   color: #9aa8b8;
-  font-size: 11px;
+  font-size: 14px;
 }
 .toast {
   position: fixed;
@@ -753,7 +753,7 @@ td b {
   display: flex;
   gap: 9px;
   align-items: center;
-  font-size: 11px;
+  font-size: 14px;
   box-shadow: 0 10px 35px #102c4d40;
 }
 .auth {
@@ -784,7 +784,7 @@ td b {
   margin: auto 0;
 }
 .hero-copy small {
-  font-size: 9px;
+  font-size: 13px;
   letter-spacing: 1.5px;
   color: #426d9b;
 }
@@ -794,7 +794,7 @@ td b {
   margin: 18px 0;
 }
 .hero-copy p {
-  font-size: 13px;
+  font-size: 15px;
   max-width: 380px;
   line-height: 1.8;
   color: #55769a;
@@ -853,13 +853,13 @@ td b {
   display: grid;
   gap: 5px;
   color: #70839b;
-  font-size: 10px;
+  font-size: 13px;
 }
 .demo b {
   color: #375879;
 }
 .switch {
-  font-size: 11px;
+  font-size: 14px;
   color: #7c8ca0;
   text-align: center;
   margin-top: 20px;
@@ -923,16 +923,16 @@ td b {
     padding: 0 15px;
   }
   .top > span {
-    font-size: 10px;
+    font-size: 13px;
   }
   .who > span {
     display: none;
   }
   .who b {
-    font-size: 10px;
+    font-size: 13px;
   }
   .who small {
-    font-size: 9px;
+    font-size: 13px;
   }
   .hamb {
     display: block;
@@ -968,7 +968,7 @@ td b {
     font-size: 18px;
   }
   .stat > div {
-    font-size: 9px;
+    font-size: 13px;
   }
   .stat > div svg {
     width: 30px;
@@ -991,7 +991,7 @@ td b {
     width: 100%;
   }
   .date-pill {
-    font-size: 10px;
+    font-size: 13px;
   }
   .auth {
     grid-template-columns: 1fr;
@@ -1008,7 +1008,7 @@ td b {
     margin: 10px 0;
   }
   .hero-copy p {
-    font-size: 11px;
+    font-size: 14px;
     max-width: 310px;
   }
   .skyline {
@@ -1072,7 +1072,7 @@ td b {
   box-shadow: 0 8px 22px #153c5b12;
 }
 .role-card small {
-  font-size: 9px;
+  font-size: 13px;
   letter-spacing: 1px;
   color: #7290aa;
 }
@@ -1080,12 +1080,12 @@ td b {
   font-size: 15px;
 }
 .role-card span {
-  font-size: 11px;
+  font-size: 14px;
   color: #698198;
   line-height: 1.55;
 }
 .role-card strong {
-  font-size: 11px;
+  font-size: 14px;
   color: #2874ad;
   margin-top: 3px;
 }
@@ -1094,7 +1094,7 @@ td b {
   margin: 14px auto 0;
   background: transparent;
   color: #52728e;
-  font-size: 11px;
+  font-size: 14px;
 }
 .error-text {
   color: #b83e48;
@@ -1164,7 +1164,7 @@ td b {
   margin: 14px 0;
 }
 .export-actions button {
-  font-size: 10px;
+  font-size: 13px;
 }
 .otp-demo {
   margin: 12px 0;
@@ -1223,11 +1223,11 @@ body {
   letter-spacing: -0.3px;
 }
 .brand small {
-  font-size: 9px;
+  font-size: 13px;
   color: #c1d2e2;
 }
 .nav-caption {
-  font-size: 9px;
+  font-size: 13px;
   color: #a7bdcf;
   letter-spacing: 1px;
   margin: 3px 0 9px;
@@ -1239,7 +1239,7 @@ body {
   margin: 2px 0;
   border-radius: 6px;
   gap: 10px;
-  font-size: 11px;
+  font-size: 14px;
   color: #e1eaf2;
 }
 .nav svg {
@@ -1264,10 +1264,10 @@ body {
   gap: 5px;
 }
 .security b {
-  font-size: 10px;
+  font-size: 13px;
 }
 .security small {
-  font-size: 9px;
+  font-size: 13px;
 }
 .shell main {
   min-height: 100vh;
@@ -1277,7 +1277,7 @@ body {
   padding: 0 26px;
   background: #fff;
   border-bottom: 1px solid #e2e8f0;
-  font-size: 11px;
+  font-size: 14px;
   color: #64748b;
 }
 .top i {
@@ -1287,11 +1287,11 @@ body {
   gap: 8px;
 }
 .who b {
-  font-size: 10px;
+  font-size: 13px;
   color: #243447;
 }
 .who small {
-  font-size: 9px;
+  font-size: 13px;
   color: #64748b;
 }
 .avatar {
@@ -1331,12 +1331,12 @@ body {
 }
 .page-head p,
 .welcome p {
-  font-size: 11px;
+  font-size: 14px;
   color: #64748b;
   line-height: 1.55;
 }
 .eyebrow {
-  font-size: 8px;
+  font-size: 13px;
   color: #64748b;
   letter-spacing: 1px;
 }
@@ -1346,7 +1346,7 @@ body {
 .approve {
   border-radius: 6px;
   padding: 9px 12px;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 600;
   box-shadow: none;
 }
@@ -1373,7 +1373,7 @@ body {
   max-width: 520px;
 }
 .search input {
-  font-size: 11px;
+  font-size: 14px;
   color: #243447;
 }
 .toolbar select,
@@ -1382,7 +1382,7 @@ body {
   border-color: #e2e8f0;
   border-radius: 6px;
   padding: 9px 11px;
-  font-size: 10px;
+  font-size: 13px;
   color: #475569;
 }
 .stats {
@@ -1397,7 +1397,7 @@ body {
   cursor: pointer;
 }
 .stat > div {
-  font-size: 10px;
+  font-size: 13px;
   color: #64748b;
 }
 .stat > div svg {
@@ -1411,7 +1411,7 @@ body {
   margin: 9px 0 2px;
 }
 .stat small {
-  font-size: 9px;
+  font-size: 13px;
   color: #64748b;
 }
 .columns {
@@ -1429,12 +1429,12 @@ body {
 }
 .panel-title h3,
 .panel h3 {
-  font-size: 12px;
+  font-size: 14px;
   color: #243447;
 }
 .panel-title button,
 .link {
-  font-size: 10px;
+  font-size: 13px;
   color: #286aa8;
 }
 .apt {
@@ -1444,15 +1444,15 @@ body {
   gap: 14px;
 }
 .apt b {
-  font-size: 14px;
+  font-size: 15px;
   color: #243447;
 }
 .apt span {
-  font-size: 10px;
+  font-size: 13px;
   color: #64748b;
 }
 .apt small {
-  font-size: 9px;
+  font-size: 13px;
   color: #64748b;
 }
 .notice {
@@ -1460,19 +1460,19 @@ body {
   border-color: #e2e8f0;
 }
 .notice b {
-  font-size: 10px;
+  font-size: 13px;
   color: #243447;
 }
 .notice small {
-  font-size: 9px;
+  font-size: 13px;
   color: #64748b;
 }
 .line {
-  font-size: 10px;
+  font-size: 13px;
   border-color: #e2e8f0;
 }
 .date-pill {
-  font-size: 10px;
+  font-size: 13px;
   border: 1px solid #e2e8f0;
   padding: 8px 11px;
   border-radius: 6px;
@@ -1488,14 +1488,14 @@ body {
 th {
   background: #f5f7fa;
   color: #64748b;
-  font-size: 9px;
+  font-size: 13px;
   font-weight: 600;
   padding: 11px 13px;
   border-bottom: 1px solid #e2e8f0;
   white-space: nowrap;
 }
 td {
-  font-size: 10px;
+  font-size: 13px;
   color: #475569;
   padding: 11px 13px;
   border-top: 1px solid #e2e8f0;
@@ -1505,7 +1505,7 @@ td b {
   color: #243447;
 }
 .status {
-  font-size: 9px;
+  font-size: 13px;
   padding: 4px 8px;
   border-radius: 4px;
   font-weight: 600;
@@ -1515,12 +1515,12 @@ td b {
 }
 .announcement h3,
 .amenity h3 {
-  font-size: 12px;
+  font-size: 14px;
 }
 .announcement p,
 .amenity p,
 .issue p {
-  font-size: 10px;
+  font-size: 13px;
   color: #64748b;
 }
 .tabs {
@@ -1529,7 +1529,7 @@ td b {
   border-color: #e2e8f0;
 }
 .tabs button {
-  font-size: 10px;
+  font-size: 13px;
   padding: 10px 2px;
 }
 .modal {
@@ -1544,7 +1544,7 @@ td b {
 .modal label,
 .auth label,
 .settings label {
-  font-size: 10px;
+  font-size: 13px;
   color: #475569;
 }
 .modal input,
@@ -1552,7 +1552,7 @@ td b {
 .modal select,
 .auth input,
 .settings input {
-  font-size: 11px;
+  font-size: 14px;
   border-color: #d8e2ec;
   border-radius: 6px;
   color: #243447;
@@ -1568,13 +1568,13 @@ td b {
   color: #64748b;
 }
 .empty {
-  font-size: 11px;
+  font-size: 14px;
   color: #64748b;
 }
 .toast {
   background: #183b5b;
   border-radius: 7px;
-  font-size: 10px;
+  font-size: 13px;
 }
 /* Access screens follow the welcome/login compositions in the Figma board. */
 .auth {
@@ -1597,7 +1597,7 @@ td b {
 }
 .auth-left .hero-copy small {
   color: #a9c4d9;
-  font-size: 9px;
+  font-size: 13px;
 }
 .auth-left .hero-copy h1 {
   font-size: 34px;
@@ -1607,7 +1607,7 @@ td b {
 }
 .auth-left .hero-copy p {
   color: #c6d6e4;
-  font-size: 11px;
+  font-size: 14px;
 }
 .auth-left .skyline {
   display: none;
@@ -1638,7 +1638,7 @@ td b {
   letter-spacing: -0.4px;
 }
 .auth-right .muted {
-  font-size: 11px;
+  font-size: 14px;
   line-height: 1.6;
   color: #64748b;
 }
@@ -1654,7 +1654,7 @@ td b {
 .demo {
   border: 1px solid #e2e8f0;
   background: #f5f7fa;
-  font-size: 10px;
+  font-size: 13px;
 }
 .auth-account {
   grid-template-columns: 1fr 1fr;
@@ -1693,7 +1693,7 @@ td b {
   max-width: 620px;
 }
 .welcome-hero small {
-  font-size: 9px;
+  font-size: 13px;
   letter-spacing: 1.2px;
   color: #527493;
   font-weight: 700;
@@ -1708,7 +1708,7 @@ td b {
   color: #183b5b;
 }
 .welcome-hero p {
-  font-size: 11px;
+  font-size: 14px;
   line-height: 1.7;
   color: #64748b;
 }
@@ -1729,7 +1729,7 @@ td b {
   border: 1px solid #d5e4f1;
   border-radius: 5px;
   color: #476783;
-  font-size: 9px;
+  font-size: 13px;
   font-weight: 600;
 }
 .auth-welcome .auth-right form > small.eyebrow,
@@ -1746,7 +1746,7 @@ td b {
   color: #243447;
 }
 .role-section-title p {
-  font-size: 10px;
+  font-size: 13px;
   color: #64748b;
   margin: 0;
 }
@@ -1763,21 +1763,21 @@ td b {
   box-shadow: 0 2px 8px #183b5b08;
 }
 .role-card small {
-  font-size: 8px;
+  font-size: 13px;
   color: #64748b;
   letter-spacing: 0.7px;
 }
 .role-card b {
-  font-size: 14px;
+  font-size: 15px;
   color: #243447;
 }
 .role-card span {
-  font-size: 10px;
+  font-size: 13px;
   color: #64748b;
   line-height: 1.6;
 }
 .role-card strong {
-  font-size: 10px;
+  font-size: 13px;
   color: #286aa8;
 }
 .role-cards > .primary.block,
@@ -1790,7 +1790,7 @@ td b {
 .auth-welcome .switch {
   margin-top: 15px;
   text-align: left;
-  font-size: 10px;
+  font-size: 13px;
 }
 .auth-welcome .back-home {
   display: none;
@@ -1886,7 +1886,7 @@ td b {
     gap: 5px;
   }
   .hero-tags span {
-    font-size: 8px;
+    font-size: 13px;
     padding: 6px 7px;
   }
   .role-cards {
@@ -2102,7 +2102,7 @@ button.approve:hover {
   gap: 6px;
   min-width: 175px;
   color: #526477;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
 }
 .report-filter input {
@@ -2124,7 +2124,7 @@ button.approve:hover {
 }
 .empty-hint {
   color: #718096;
-  font-size: 13px;
+  font-size: 15px;
   padding: 10px 0;
 }
 @media (max-width: 720px) {
@@ -2330,7 +2330,7 @@ body {
 }
 .demo-box p {
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
   color: #53677a;
 }
 .demo-box button {
@@ -2346,7 +2346,7 @@ body {
   background: #f8fbff;
   color: #183b59;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 15px;
 }
 .demo-box .demo-manager {
   border-left-color: #0f9d8a;
@@ -2400,4 +2400,118 @@ body {
   padding: 9px 12px;
   border: 1px solid #cfdde8;
   border-radius: 8px;
+}
+
+/* Tab dạng viên thuốc */
+.tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px;
+  background: #e6effc;
+  border: 0;
+  border-radius: 16px;
+}
+.tabs button,
+.tabs button.active {
+  border: 0;
+  border-radius: 12px;
+  padding: 11px 20px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.tabs button {
+  background: transparent;
+  color: #4b6788;
+}
+.tabs button.active {
+  background: linear-gradient(120deg, #2f86eb, #1c5cbc);
+  color: #fff;
+  box-shadow: 0 6px 14px #2469c84d;
+}
+/* Bảng tin thông báo */
+.feed {
+  display: grid;
+  gap: 16px;
+  max-width: 900px;
+}
+.feed-item {
+  display: flex;
+  gap: 18px;
+  padding: 20px;
+  background: #fff;
+  border: 1px solid #dce8f8;
+  border-radius: 22px;
+}
+.feed-item.unread {
+  border-color: #6aa8f0;
+  background: linear-gradient(110deg, #eaf3ff, #fff 60%);
+  box-shadow: 0 10px 24px #2469c81f;
+}
+.feed-date {
+  flex: 0 0 76px;
+  height: 82px;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  border-radius: 18px;
+  background: linear-gradient(150deg, #3b93f2, #1a4fae);
+  color: #fff;
+  font-size: 13px;
+}
+.feed-date b {
+  font-size: 30px;
+  line-height: 1.1;
+}
+.feed-body {
+  flex: 1;
+  min-width: 0;
+}
+.feed-body h3 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 2px 0 8px;
+  font-size: 18px;
+  color: #153a66;
+}
+.feed-body h3 svg {
+  color: #2779dc;
+}
+.feed-body em {
+  font-style: normal;
+  font-size: 13px;
+  padding: 2px 10px;
+  border-radius: 20px;
+  background: #1f6fd6;
+  color: #fff;
+}
+.feed-body p {
+  font-size: 15px;
+  line-height: 1.65;
+  margin: 0 0 8px;
+}
+.feed-body small {
+  display: block;
+  font-size: 13px;
+  color: #6b819a;
+  margin-bottom: 8px;
+}
+/* Khung xanh đăng nhập / mở đầu */
+div.auth.auth .auth-left {
+  background:
+    radial-gradient(circle at 85% 8%, #3d9bf5 0, transparent 38%),
+    linear-gradient(160deg, #0c2b5e, #14498f);
+  color: #fff;
+}
+div.auth.auth .auth-left .buildings-art {
+  display: block;
+  width: 100%;
+  max-width: 540px;
+  height: auto;
+  margin-top: 24px;
+  border-radius: 26px;
+  border: 6px solid #ffffff24;
+  box-shadow: 0 28px 50px #0006;
 }
