@@ -335,7 +335,14 @@ export default function App() {
             </div>
           </div>
         </header>
-        <Content page={page} user={user} api={api} note={note} go={P} />
+        <Content
+          key={page}
+          page={page}
+          user={user}
+          api={api}
+          note={note}
+          go={P}
+        />
         {page === "amenities" && <Bookings api={api} note={note} user={user} />}
       </main>
       {toast && (
