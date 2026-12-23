@@ -880,6 +880,7 @@ function Auth({ api, login, note, toast }) {
 function Content({ page, user, api, note, go }) {
   const [data, D] = useState([]),
     [summary, G] = useState(null),
+    [dataPage, DP] = useState(""),
     [search, S] = useState(""),
     [status, V] = useState("all"),
     [modal, Q] = useState(""),
@@ -887,32 +888,48 @@ function Content({ page, user, api, note, go }) {
     [tab, T] = useState("invoices"),
     [selected, Z] = useState(null),
     [form, F] = useState({});
-  const load = async () => {
-    try {
-      const path = {
-        overview: "/summary",
-        profile: "/summary",
-        settings: "/auth/me",
-        reports: "/reports",
-        users: "/users?group=resident",
-        apartments: "/apartments",
-        billing: "/invoices",
-        issues: "/issues",
-        staff: "/users?group=staff",
-        announcements: "/announcements",
-        amenities: "/amenities",
-        costs: "/issue-costs",
-        history: "/issues",
-      }[page];
-      let d = await api(path);
-      if (["overview", "profile", "settings", "reports"].includes(page)) G(d);
-      else D(Array.isArray(d) ? d : []);
-    } catch (e) {
-      note(e.message);
-    }
-  };
   useEffect(() => {
+    let active = true;
+    const load = async () => {
+      // Không giữ dữ liệu của trang trước trong lúc tải trang mới.
+      D([]);
+      G(null);
+      DP("");
+      try {
+        const path = {
+          overview: "/summary",
+          profile: "/summary",
+          settings: "/auth/me",
+          reports: "/reports",
+          users: "/users?group=resident",
+          apartments: "/apartments",
+          billing: "/invoices",
+          issues: "/issues",
+          staff: "/users?group=staff",
+          announcements: "/announcements",
+          amenities: "/amenities",
+          costs: "/issue-costs",
+          history: "/issues",
+        }[page];
+        const d = await api(path);
+        if (!active) return;
+        if (["overview", "profile", "settings", "reports"].includes(page)) {
+          G(d);
+        } else {
+          D(Array.isArray(d) ? d : []);
+        }
+        DP(page);
+      } catch (e) {
+        if (!active) return;
+        DP(page);
+        note(e.message);
+      }
+    };
     load();
+    return () => {
+      // Bỏ qua phản hồi cũ nếu người dùng chuyển trang trước khi API trả lời.
+      active = false;
+    };
   }, [page, refresh]);
   const act = async (path, method = "POST", body = {}) => {
     try {
@@ -933,6 +950,23 @@ function Content({ page, user, api, note, go }) {
       JSON.stringify(x).toLowerCase().includes(search.toLowerCase()) &&
       (status === "all" || x.status === status),
   );
+  // Chặn việc render nhầm dữ liệu cũ ngay cả trước khi useEffect bắt đầu chạy.
+  if (dataPage !== page)
+    return (
+      <div className="page">
+        <div
+          style={{
+            minHeight: 240,
+            display: "grid",
+            placeItems: "center",
+            color: "#64748b",
+            fontWeight: 600,
+          }}
+        >
+          Đang tải dữ liệu...
+        </div>
+      </div>
+    );
   if (page === "overview")
     return <Overview api={api} user={user} data={summary} go={go} />;
   if (page === "profile") return <Profile user={user} data={summary} />;
