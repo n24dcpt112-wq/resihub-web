@@ -309,6 +309,7 @@ export default function App() {
           </div>
         </header>
         <Content page={page} user={user} api={api} note={note} go={P} />
+        {page === "amenities" && <Bookings api={api} note={note} user={user} />}
       </main>
       {toast && (
         <div className="toast">
@@ -636,7 +637,6 @@ function Auth({ api, login, note, toast }) {
                         S("login");
                       }}
                     >
-                      <small>{n} / RESIHUB</small>
                       <b>{title}</b>
                       <span>{desc}</span>
                       <strong>Tiếp tục →</strong>
@@ -764,6 +764,31 @@ function Auth({ api, login, note, toast }) {
               </button>
             )}
 
+            {mode === "login" && (
+              <div className="demo-box">
+                <p>Tài khoản demo (bấm để điền)</p>
+                {[
+                  ["resident", "Cư dân", "cudan@resihub.vn", "Resident@123"],
+                  ["manager", "Ban quản lý", "admin@resihub.vn", "Admin@123"],
+                  ["technician", "Kỹ thuật", "kythuat@resihub.vn", "Tech@123"],
+                ].map(([r, t, e, p]) => (
+                  <button
+                    type="button"
+                    key={r}
+                    className={"demo-" + r}
+                    onClick={() => {
+                      setSelectedRole(r);
+                      I(e);
+                      W(p);
+                    }}
+                  >
+                    <b>{t}</b>
+                    <span>{e}</span>
+                    <code>{p}</code>
+                  </button>
+                ))}
+              </div>
+            )}
             {mode === "login" && selectedRole === "resident" && (
               <p className="switch">Tài khoản cư dân do Ban quản lý cấp.</p>
             )}
@@ -3716,6 +3741,126 @@ function ManagerTodo({ api, go }) {
         tone="blue"
         click={() => go("reports")}
       />
+    </div>
+  );
+}
+
+function Bookings({ api, note, user }) {
+  const slots = ["06:00-08:00", "08:00-10:00", "16:00-18:00", "18:00-20:00"];
+  const label = {
+    pending: "Chờ duyệt",
+    approved: "Đã duyệt",
+    rejected: "Từ chối",
+    cancelled: "Đã hủy",
+  };
+  const today = new Date().toLocaleDateString("en-CA");
+  const [list, setList] = useState([]),
+    [places, setPlaces] = useState([]);
+  const [f, setF] = useState({
+    amenity_id: "",
+    booking_date: today,
+    slot: slots[0],
+  });
+  const load = () =>
+    api("/bookings")
+      .then(setList)
+      .catch((e) => note(e.message));
+  useEffect(() => {
+    load();
+    api("/amenities")
+      .then(setPlaces)
+      .catch((e) => note(e.message));
+  }, []);
+  const send = (path, method, body) =>
+    api(path, { method, body: JSON.stringify(body) })
+      .then((d) => {
+        note(d.message);
+        load();
+      })
+      .catch((e) => note(e.message));
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  return (
+    <div className="page bookings">
+      <h2>Lịch đặt tiện ích</h2>
+      {user.role === "resident" && (
+        <div className="booking-form">
+          <select
+            aria-label="Tiện ích"
+            value={f.amenity_id}
+            onChange={set("amenity_id")}
+          >
+            <option value="">Chọn tiện ích</option>
+            {places
+              .filter((p) => p.status === "available")
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+          </select>
+          <input
+            aria-label="Ngày"
+            type="date"
+            min={today}
+            value={f.booking_date}
+            onChange={set("booking_date")}
+          />
+          <select aria-label="Khung giờ" value={f.slot} onChange={set("slot")}>
+            {slots.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+          <button
+            className="primary"
+            disabled={!f.amenity_id}
+            onClick={() => send("/bookings", "POST", f)}
+          >
+            Đặt lịch
+          </button>
+        </div>
+      )}
+      {!list.length && <p>Chưa có lịch đặt nào.</p>}
+      {list.map((x) => (
+        <div className="booking-row" key={x.id}>
+          <b>{x.amenity}</b>
+          <span>
+            {x.booking_date} · {x.slot}
+          </span>
+          <span>{x.full_name}</span>
+          <em className={x.status}>{label[x.status]}</em>
+          {user.role === "manager" && x.status === "pending" && (
+            <>
+              <button
+                className="outline"
+                onClick={() =>
+                  send("/bookings/" + x.id, "PATCH", { status: "approved" })
+                }
+              >
+                Duyệt
+              </button>
+              <button
+                className="outline"
+                onClick={() =>
+                  send("/bookings/" + x.id, "PATCH", { status: "rejected" })
+                }
+              >
+                Từ chối
+              </button>
+            </>
+          )}
+          {user.role === "resident" &&
+            ["pending", "approved"].includes(x.status) && (
+              <button
+                className="outline"
+                onClick={() =>
+                  send("/bookings/" + x.id, "PATCH", { status: "cancelled" })
+                }
+              >
+                Hủy lịch
+              </button>
+            )}
+        </div>
+      ))}
     </div>
   );
 }

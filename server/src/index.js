@@ -1752,6 +1752,90 @@ app.patch("/api/issue-costs/:id/review", allow("manager"), async (req, res) => {
 });
 
 // Tiện ích & dịch vụ: dùng đúng các cột hiện có trong bảng amenities.
+query(
+  "CREATE TABLE IF NOT EXISTS amenity_bookings (id INT AUTO_INCREMENT PRIMARY KEY, amenity_id INT NOT NULL, user_id INT NOT NULL, booking_date DATE NOT NULL, slot VARCHAR(20) NOT NULL, status VARCHAR(12) NOT NULL DEFAULT 'pending', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
+).catch(console.error);
+const bad = (res, e) => {
+  console.error(e);
+  res.status(500).json({ message: "Không xử lý được lịch đặt." });
+};
+
+app.get("/api/bookings", allow("resident", "manager"), async (req, res) => {
+  try {
+    const mine = req.user.role === "resident";
+    res.json(
+      await query(
+        `SELECT b.id, b.slot, b.status, DATE_FORMAT(b.booking_date, '%d/%m/%Y') booking_date, a.name amenity, u.full_name FROM amenity_bookings b JOIN amenities a ON a.id = b.amenity_id JOIN users u ON u.id = b.user_id ${mine ? "WHERE b.user_id = ?" : ""} ORDER BY b.id DESC`,
+        mine ? [req.user.id] : [],
+      ),
+    );
+  } catch (e) {
+    bad(res, e);
+  }
+});
+
+app.post("/api/bookings", allow("resident"), async (req, res) => {
+  try {
+    const { amenity_id, booking_date, slot } = req.body;
+    const today = new Date().toLocaleDateString("en-CA", {
+      timeZone: "Asia/Ho_Chi_Minh",
+    });
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(booking_date) ||
+      booking_date < today ||
+      !["06:00-08:00", "08:00-10:00", "16:00-18:00", "18:00-20:00"].includes(
+        slot,
+      )
+    )
+      return res
+        .status(400)
+        .json({ message: "Ngày hoặc khung giờ không hợp lệ." });
+    const r = await query(
+      `INSERT INTO amenity_bookings (amenity_id, user_id, booking_date, slot) SELECT id, ?, ?, ? FROM amenities WHERE id = ? AND status = 'available' AND NOT EXISTS (SELECT 1 FROM amenity_bookings WHERE amenity_id = ? AND booking_date = ? AND slot = ? AND status IN ('pending','approved'))`,
+      [
+        req.user.id,
+        booking_date,
+        slot,
+        amenity_id,
+        amenity_id,
+        booking_date,
+        slot,
+      ],
+    );
+    if (!r.affectedRows)
+      return res
+        .status(409)
+        .json({ message: "Khung giờ đã được đặt hoặc tiện ích tạm ngưng." });
+    res.status(201).json({ message: "Đã gửi yêu cầu đặt lịch." });
+  } catch (e) {
+    bad(res, e);
+  }
+});
+
+app.patch(
+  "/api/bookings/:id",
+  allow("resident", "manager"),
+  async (req, res) => {
+    try {
+      const { status } = req.body,
+        mine = req.user.role === "resident";
+      if (!(mine ? ["cancelled"] : ["approved", "rejected"]).includes(status))
+        return res.status(400).json({ message: "Trạng thái không hợp lệ." });
+      const r = await query(
+        `UPDATE amenity_bookings SET status = ? WHERE id = ? AND ${mine ? "user_id = ? AND status IN ('pending','approved')" : "status = 'pending'"}`,
+        mine ? [status, req.params.id, req.user.id] : [status, req.params.id],
+      );
+      if (!r.affectedRows)
+        return res
+          .status(409)
+          .json({ message: "Lịch này không còn cập nhật được." });
+      res.json({ message: "Đã cập nhật lịch đặt." });
+    } catch (e) {
+      bad(res, e);
+    }
+  },
+);
+
 app.get("/api/amenities", auth, async (req, res) => {
   try {
     const rows = await query(

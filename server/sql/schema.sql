@@ -177,3 +177,5 @@ CREATE TABLE IF NOT EXISTS expenses (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_expenses_status_date (status,incurred_at)
 );
+
+CREATE TABLE IF NOT EXISTS amenity_bookings (id INT AUTO_INCREMENT PRIMARY KEY, amenity_id INT NOT NULL, user_id INT NOT NULL, booking_date DATE NOT NULL, slot VARCHAR(20) NOT NULL, status VARCHAR(12) NOT NULL DEFAULT 'pending', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);

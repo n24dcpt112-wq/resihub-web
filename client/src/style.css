@@ -2293,3 +2293,111 @@ textarea {
   background: #e3effb;
   color: #14629c;
 }
+
+/* Bản tinh chỉnh giao diện */
+#root,
+#root * {
+  font-family: "Be Vietnam Pro", system-ui, "Segoe UI", sans-serif !important;
+}
+body {
+  margin: 0;
+}
+#root .auth.auth-welcome {
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  grid-template-columns: minmax(320px, 0.9fr) minmax(0, 1.1fr);
+}
+#root .auth.auth-welcome .auth-right {
+  max-width: none;
+  margin: 0;
+  padding: clamp(24px, 4vw, 64px);
+}
+#root .auth.auth-welcome .role-card {
+  border-top: 5px solid #2b86c5;
+}
+#root .auth.auth-welcome .role-card:nth-child(2) {
+  border-top-color: #0f9d8a;
+}
+#root .auth.auth-welcome .role-card:nth-child(3) {
+  border-top-color: #e8a33d;
+}
+.demo-box {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.demo-box p {
+  margin: 0;
+  font-size: 13px;
+  color: #53677a;
+}
+.demo-box button {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  text-align: left;
+  padding: 10px 14px;
+  border: 1px solid #dce7f0;
+  border-left: 5px solid #2b86c5;
+  border-radius: 10px;
+  background: #f8fbff;
+  color: #183b59;
+  cursor: pointer;
+  font-size: 13px;
+}
+.demo-box .demo-manager {
+  border-left-color: #0f9d8a;
+}
+.demo-box .demo-technician {
+  border-left-color: #e8a33d;
+}
+.demo-box code {
+  margin-left: auto;
+}
+.stat {
+  border-top: 4px solid #2b86c5;
+}
+.stat:nth-child(4n + 2) {
+  border-top-color: #0f9d8a;
+}
+.stat:nth-child(4n + 3) {
+  border-top-color: #e8a33d;
+}
+.stat:nth-child(4n) {
+  border-top-color: #e5675f;
+}
+.booking-form,
+.booking-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.booking-row {
+  padding: 12px 16px;
+  margin-top: 8px;
+  background: #fff;
+  border: 1px solid #dce7f0;
+  border-radius: 10px;
+}
+.booking-row em {
+  margin-left: auto;
+  font-style: normal;
+  color: #a86a08;
+}
+.booking-row em.approved {
+  color: #0b7a6b;
+}
+.booking-row em.rejected,
+.booking-row em.cancelled {
+  color: #b9433c;
+}
+.booking-form select,
+.booking-form input {
+  padding: 9px 12px;
+  border: 1px solid #cfdde8;
+  border-radius: 8px;
+}
