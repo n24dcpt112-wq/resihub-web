@@ -152,6 +152,7 @@ const labels = {
   cancelled: "Đã hủy",
   rework: "Yêu cầu xử lý lại",
   pending_review: "Chờ nghiệm thu",
+  approved: "Đã duyệt",
   unpaid: "Chưa thanh toán",
   paid: "Đã thanh toán",
   expired: "Hết hạn",
@@ -1318,7 +1319,15 @@ function Operations({ page, user, rows, api, note, refresh }) {
                       <td>{x.reason}</td>
                       <td>{money(x.total_cost)}</td>
                       <td>
-                        <Status value={x.status} />
+                        <span className={"status s-" + x.status}>
+                          {{
+                            pending: "Chờ duyệt",
+                            approved: "Đã duyệt",
+                            rejected: "Từ chối",
+                          }[x.status] ||
+                            labels[x.status] ||
+                            "Chưa xác định"}
+                        </span>
                       </td>
                       <td>
                         {user.role === "manager" && x.status === "pending" ? (
