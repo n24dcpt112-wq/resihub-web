@@ -80,7 +80,7 @@ const printInvoice = (invoice) => {
       "Trình duyệt đang chặn cửa sổ in. Hãy cho phép popup rồi thử lại.",
     );
   w.document.write(
-    `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${esc(invoice.invoice_code)}</title><style>body{font:14px Arial,sans-serif;color:#243447;padding:40px;max-width:760px;margin:auto}h1{color:#183B5B;font-size:24px}small{color:#64748b}table{width:100%;border-collapse:collapse;margin:24px 0}td,th{padding:12px;border-bottom:1px solid #dbe4ed;text-align:left}.total{font-size:22px;font-weight:bold;color:#286AA8;text-align:right}.foot{margin-top:50px;color:#64748b;font-size:12px}@media print{button{display:none}}</style></head><body><h1>RESIHUB</h1><small>PHIẾU THÔNG BÁO THANH TOÁN</small><hr><h2>${esc(invoice.invoice_code)}</h2><p>Kỳ thanh toán: <b>${esc(invoice.period)}</b></p><p>Căn hộ: <b>${esc(invoice.apartment_code)}</b></p><p>Hạn thanh toán: <b>${esc(dt(invoice.due_date))}</b></p><table><thead><tr><th>Nội dung</th><th>Thành tiền</th></tr></thead><tbody>${lines}</tbody></table><p class="total">Tổng cộng: ${esc(money(invoice.amount))}</p><p>Trạng thái: ${esc(labels[invoice.status] || invoice.status)}</p><div class="foot">Tài liệu được tạo từ hệ thống ResiHub.</div><button onclick="window.print()">In / Lưu PDF</button><script>window.onload=()=>setTimeout(()=>window.print(),300)</script></body></html>`,
+    `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${esc(invoice.invoice_code)}</title><style>body{font:14px Arial,sans-serif;color:#243447;padding:40px;max-width:760px;margin:auto}h1{color:#183B5B;font-size:24px}small{color:#64748b}table{width:100%;border-collapse:collapse;margin:24px 0}td,th{padding:12px;border-bottom:1px solid #dbe4ed;text-align:left}.total{font-size:22px;font-weight:bold;color:#286AA8;text-align:right}.foot{margin-top:50px;color:#64748b;font-size:12px}@media print{button{display:none}}</style></head><body><h1>RESIHUB</h1><small>PHIẾU THÔNG BÁO THANH TOÁN</small><hr><h2>${esc(invoice.invoice_code)}</h2><p>Kỳ thanh toán: <b>${esc(invoice.period)}</b></p><p>Căn hộ: <b>${esc(invoice.apartment_code)}</b></p><p>Hạn thanh toán: <b>${esc(dt(invoice.due_date))}</b></p><table><thead><tr><th>Nội dung</th><th>Thành tiền</th></tr></thead><tbody>${lines}</tbody></table><p class="total">Tổng cộng: ${esc(money(invoice.amount))}</p><p>Trạng thái: ${esc(labels[invoice.status] || invoice.status)}</p><div class="foot">Tài liệu được tạo từ hệ thống ResiHub.</div><button onclick="window.print()">In / Lưu PDF</button><script>window.onload=()=>setTimeout(()=>window.print(),300)</script><h3>Chi tiết</h3><table width="100%">${(invoice.items || []).map((x) => `<tr><td>${esc(x.description)}</td><td>${x.quantity} ${esc(x.unit)}</td><td>${money(x.unit_price)}</td><td>${money(x.amount)}</td></tr>`).join("")}</table></body></html>`,
   );
   w.document.close();
 };
@@ -127,6 +127,7 @@ const labels = {
   paid: "Đã thanh toán",
   expired: "Hết hạn",
   overdue: "Quá hạn",
+  received: "Đã tiếp nhận",
   active: "Hoạt động",
   disabled: "Ngừng hoạt động",
   vacant: "Trống",
@@ -762,21 +763,9 @@ function Auth({ api, login, note, toast }) {
                     : "Tạo tài khoản"}
               </button>
             )}
-            {mode === "login" && (
-              <div className="demo">
-                <b>Tài khoản demo</b>
-                <span>admin@resihub.vn / Admin@123</span>
-                <span>kythuat@resihub.vn / Tech@123</span>
-                <span>cudan@resihub.vn / Resident@123</span>
-              </div>
-            )}
+
             {mode === "login" && selectedRole === "resident" && (
-              <p className="switch">
-                Chưa có tài khoản?{" "}
-                <button type="button" onClick={() => S("register")}>
-                  Đăng ký cư dân
-                </button>
-              </p>
+              <p className="switch">Tài khoản cư dân do Ban quản lý cấp.</p>
             )}
             {mode === "register" && (
               <p className="switch">
@@ -893,7 +882,7 @@ function Content({ page, user, api, note, go }) {
       (status === "all" || x.status === status),
   );
   if (page === "overview")
-    return <Overview user={user} data={summary} go={go} />;
+    return <Overview api={api} user={user} data={summary} go={go} />;
   if (page === "profile") return <Profile user={user} data={summary} />;
   if (page === "settings") return <SettingsView api={api} note={note} />;
   if (["meter", "costs", "history"].includes(page))
@@ -909,12 +898,15 @@ function Content({ page, user, api, note, go }) {
     );
   if (page === "reports")
     return (
-      <Reports
-        data={summary}
-        api={api}
-        note={note}
-        refresh={() => R((x) => x + 1)}
-      />
+      <>
+        <Expenses api={api} done={() => R((x) => x + 1)} />
+        <Reports
+          data={summary}
+          api={api}
+          note={note}
+          refresh={() => R((x) => x + 1)}
+        />
+      </>
     );
   const title = {
     users: "Quản lý cư dân",
@@ -994,14 +986,35 @@ function Content({ page, user, api, note, go }) {
           setTab={T}
         />
       ) : page === "issues" ? (
-        <IssueList
-          data={rows}
-          user={user}
-          api={api}
-          act={act}
-          selected={selected}
-          setSelected={Z}
-        />
+        <>
+          <div className="toolbar">
+            <select value={status} onChange={(e) => V(e.target.value)}>
+              <option value="all">Mọi trạng thái</option>
+              {Object.entries({
+                pending: "Chờ tiếp nhận",
+                received: "Đã tiếp nhận",
+                assigned: "Đã phân công",
+                processing: "Đang xử lý",
+                pending_review: "Chờ nghiệm thu",
+                completed: "Đã hoàn thành",
+                rejected: "Từ chối",
+                cancelled: "Đã hủy",
+              }).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </div>
+          <IssueList
+            data={rows.filter((x) => status === "all" || x.status === status)}
+            user={user}
+            api={api}
+            act={act}
+            selected={selected}
+            setSelected={Z}
+          />
+        </>
       ) : (
         <>
           <div className="toolbar">
@@ -1148,10 +1161,15 @@ function Operations({ page, user, rows, api, note, refresh }) {
   };
   const review = async (id, status) => {
     try {
-      const d = await api(`/issue-costs/${id}/review`, {
-        method: "PATCH",
-        body: JSON.stringify({ status, note: reviewNote[id] || "" }),
-      });
+      const d = await api(
+        status === "common"
+          ? `/issue-costs/${id}/common`
+          : `/issue-costs/${id}/review`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ status, note: reviewNote[id] || "" }),
+        },
+      );
       note(d.message);
       refresh();
     } catch (e) {
@@ -1485,6 +1503,12 @@ function Operations({ page, user, rows, api, note, refresh }) {
                               }
                             />
                             <button
+                              className="outline"
+                              onClick={() => review(x.id, "common")}
+                            >
+                              Khu vực chung
+                            </button>
+                            <button
                               className="approve"
                               onClick={() => review(x.id, "approved")}
                             >
@@ -1706,7 +1730,7 @@ function Operations({ page, user, rows, api, note, refresh }) {
   );
 }
 
-function Overview({ user, data, go }) {
+function Overview({ user, data, go, api }) {
   let res = user.role === "resident",
     tech = user.role === "technician";
   return (
@@ -1728,6 +1752,7 @@ function Overview({ user, data, go }) {
           {new Date().toLocaleDateString("vi-VN")}
         </span>
       </div>
+      {!res && !tech && <ManagerTodo api={api} go={go} />}
       {res ? (
         <>
           <div className="stats">
@@ -1830,7 +1855,7 @@ function Overview({ user, data, go }) {
                   [
                     Clock3,
                     "Đang xử lý",
-                    data?.issues?.filter((x) => x.status === "in_progress")
+                    data?.issues?.filter((x) => x.status === "processing")
                       .length || 0,
                     "gold",
                   ],
@@ -2376,11 +2401,12 @@ function Billing({ data, user, api, note, refresh, tab, setTab }) {
                   </button>
                 </div>
               )}
-              {user.role === "resident" && i.status === "unpaid" && (
-                <button className="primary block" onClick={() => P(i)}>
-                  Thanh toán hóa đơn
-                </button>
-              )}
+              {user.role === "resident" &&
+                ["unpaid", "overdue"].includes(i.status) && (
+                  <button className="primary block" onClick={() => P(i)}>
+                    Thanh toán hóa đơn
+                  </button>
+                )}
             </article>
           ))}
         </div>
@@ -2420,7 +2446,35 @@ function Billing({ data, user, api, note, refresh, tab, setTab }) {
                     ) : (
                       <>
                         <td>{x.name}</td>
-                        <td>{money(x.unit_price)}</td>
+                        <td>
+                          {money(x.unit_price)}
+                          {user.role === "manager" && (
+                            <button
+                              className="link"
+                              onClick={async () => {
+                                const v = window.prompt(
+                                  "Đơn giá mới (VNĐ)",
+                                  x.unit_price,
+                                );
+                                if (!(Number(v) > 0)) return;
+                                try {
+                                  await api(`/fees/${x.id}`, {
+                                    method: "PUT",
+                                    body: JSON.stringify({
+                                      ...x,
+                                      unit_price: Number(v),
+                                    }),
+                                  });
+                                  refresh();
+                                } catch (e) {
+                                  window.alert(e.message);
+                                }
+                              }}
+                            >
+                              Sửa giá
+                            </button>
+                          )}
+                        </td>
                         <td>{x.unit}</td>
                         <td>
                           <Status value={x.active ? "active" : "disabled"} />
@@ -2673,6 +2727,17 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
             <button className="outline" onClick={() => openIssue(i)}>
               Chi tiết & xử lý
             </button>
+            {user.role === "manager" && i.status === "pending" && (
+              <button
+                className="primary"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  act(`/issues/${i.id}/receive`, "PATCH", {});
+                }}
+              >
+                Tiếp nhận
+              </button>
+            )}
             {user.role === "resident" && i.status === "pending" && (
               <button
                 className="reject"
@@ -2781,7 +2846,7 @@ function IssueList({ data, user, api, act, selected, setSelected }) {
                 >
                   <option value="medium">Trung bình</option>
                   <option value="high">Cao</option>
-                  <option value="high">Cao</option>
+                  <option value="urgent">Khẩn cấp</option>
                   <option value="low">Thấp</option>
                 </select>
                 <button
@@ -3032,6 +3097,7 @@ function FormModal({ page, form, set, close, act, api }) {
               onChange={(e) => set({ ...form, priority: e.target.value })}
             >
               <option value="medium">Trung bình</option>
+              <option value="urgent">Khẩn cấp</option>
               <option value="high">Cao</option>
               <option value="low">Thấp</option>
             </select>
@@ -3527,6 +3593,129 @@ function SettingsView({ api, note }) {
         />
         <button className="primary">Cập nhật mật khẩu</button>
       </form>
+    </div>
+  );
+}
+
+function Expenses({ api, done }) {
+  const empty = { title: "", category: "Vận hành", amount: "" };
+  const [rows, setRows] = useState([]),
+    [f, setF] = useState(empty);
+  const load = () =>
+    api("/expenses")
+      .then(setRows)
+      .catch(() => {});
+  useEffect(() => {
+    load();
+  }, []);
+  const send = async (url, method, body) => {
+    try {
+      await api(url, { method, body: JSON.stringify(body) });
+      setF(empty);
+      load();
+      done();
+    } catch (e) {
+      window.alert(e.message);
+    }
+  };
+  return (
+    <section className="panel">
+      <h3>Khoản chi</h3>
+      <div className="toolbar">
+        <input
+          placeholder="Nội dung chi"
+          value={f.title}
+          onChange={(e) => setF({ ...f, title: e.target.value })}
+        />
+        <select
+          value={f.category}
+          onChange={(e) => setF({ ...f, category: e.target.value })}
+        >
+          {[
+            "Bảo trì/sửa chữa",
+            "Vệ sinh",
+            "An ninh",
+            "Vận hành",
+            "Điện nước khu vực chung",
+            "Khác",
+          ].map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+        <input
+          type="number"
+          placeholder="Số tiền"
+          value={f.amount}
+          onChange={(e) => setF({ ...f, amount: e.target.value })}
+        />
+        <button
+          className="primary"
+          onClick={() => send("/expenses", "POST", f)}
+        >
+          Thêm khoản chi
+        </button>
+      </div>
+      <div className="table-wrap">
+        <table>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td>{r.title}</td>
+                <td>{r.category}</td>
+                <td>{money(r.amount)}</td>
+                <td>
+                  {r.status === "pending" ? (
+                    <button
+                      className="primary"
+                      onClick={() =>
+                        send(`/expenses/${r.id}/review`, "PATCH", {
+                          status: "approved",
+                        })
+                      }
+                    >
+                      Duyệt
+                    </button>
+                  ) : (
+                    <Status value={r.status} />
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function ManagerTodo({ api, go }) {
+  const [n, setN] = useState({ overdue: 0, pending: 0 });
+  useEffect(() => {
+    Promise.all([api("/invoices"), api("/expenses"), api("/issue-costs")])
+      .then(([i, e, c]) =>
+        setN({
+          overdue: i.filter((x) => x.status === "overdue").length,
+          pending: [...e, ...c].filter((x) => x.status === "pending").length,
+        }),
+      )
+      .catch(() => {});
+  }, []);
+  return (
+    <div className="stats">
+      <Stat
+        Icon={Wallet}
+        title="Hóa đơn quá hạn"
+        value={n.overdue}
+        tone="gold"
+        click={() => go("billing")}
+      />
+      <Stat
+        Icon={Wrench}
+        title="Khoản chi chờ duyệt"
+        value={n.pending}
+        tone="blue"
+        click={() => go("reports")}
+      />
     </div>
   );
 }

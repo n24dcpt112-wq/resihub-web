@@ -41,6 +41,110 @@ app.use("/api/auth", rateLimit({ windowMs: 15 * 60 * 1000, max: 80 }));
 // OTP mô phỏng: mã chỉ tồn tại trong bộ nhớ máy chủ và không gửi SMS/email thật.
 const demoOtps = new Map(),
   verifiedOtpTickets = new Map();
+// Thêm trạng thái "Đã tiếp nhận" cho database đã có
+query(
+  "ALTER TABLE issues MODIFY status ENUM('pending','received','assigned','processing','pending_review','completed','rejected','cancelled') DEFAULT 'pending'",
+).catch(console.error);
+app.patch("/api/issues/:id/receive", allow("manager"), async (req, res) => {
+  try {
+    const r = await query(
+      "UPDATE issues SET status='received' WHERE id=? AND status='pending'",
+      [req.params.id],
+    );
+    if (!r.affectedRows)
+      return res
+        .status(409)
+        .json({ message: "Phản ánh không còn chờ tiếp nhận." });
+    await query(
+      "INSERT INTO issue_logs(issue_id,user_id,old_status,new_status,note) VALUES(?,?,'pending','received','Ban quản lý đã tiếp nhận.')",
+      [req.params.id, req.user.id],
+    );
+    res.json({ message: "Đã tiếp nhận phản ánh." });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ message: "Lỗi máy chủ." });
+  }
+});
+// Chi phí khu vực chung: ghi vào khoản chi, không lập hóa đơn cho căn hộ
+app.patch("/api/issue-costs/:id/common", allow("manager"), async (req, res) => {
+  const c = await pool.getConnection();
+  try {
+    await c.beginTransaction();
+    const [r] = await c.query(
+      "UPDATE issue_costs SET description=CONCAT('[KHU CHUNG] ',COALESCE(description,'')) WHERE id=? AND applied_invoice_id IS NULL AND COALESCE(description,'') NOT LIKE '[TỪ CHỐI]%' AND COALESCE(description,'') NOT LIKE '[KHU CHUNG]%'",
+      [req.params.id],
+    );
+    if (!r.affectedRows) {
+      await c.rollback();
+      return res.status(409).json({ message: "Báo cáo này đã được xử lý." });
+    }
+    await c.query(
+      "INSERT INTO expenses(title,category,amount,incurred_at,status,created_by,approved_by,approved_at) SELECT CONCAT('Khu vực chung, sự cố #',issue_id),'Bảo trì/sửa chữa',amount,CURDATE(),'approved',?,?,NOW() FROM issue_costs WHERE id=?",
+      [req.user.id, req.user.id, req.params.id],
+    );
+    await c.commit();
+    res.json({ message: "Đã ghi vào khoản chi khu vực chung." });
+  } catch (e) {
+    await c.rollback();
+    console.error(e);
+    res.status(500).json({ message: "Lỗi máy chủ." });
+  } finally {
+    c.release();
+  }
+});
+
+// Tự chuyển hóa đơn quá hạn
+app.use(
+  ["/api/invoices", "/api/summary", "/api/reports"],
+  async (req, res, next) => {
+    try {
+      await query(
+        "UPDATE invoices SET status='overdue' WHERE status='unpaid' AND due_date<CURDATE()",
+      );
+    } catch (e) {
+      console.error(e);
+    }
+    next();
+  },
+);
+// Không xử lý phản ánh đã đóng
+app.patch("/api/issues/:id/status", async (req, res, next) => {
+  try {
+    const [i] = await query("SELECT status FROM issues WHERE id=?", [
+      req.params.id,
+    ]);
+    if (["completed", "cancelled"].includes(i?.status))
+      return res
+        .status(409)
+        .json({ message: "Phản ánh đã hoàn thành hoặc đã hủy." });
+    next();
+  } catch (e) {
+    res.status(500).json({ message: "Lỗi máy chủ." });
+  }
+});
+// Kiểm tra số điện thoại và độ mạnh mật khẩu
+const validate = (req, res, next) => {
+  const { phone, password, new_password } = req.body || {},
+    pw = new_password || password;
+  if (phone && !/^0\d{9}$/.test(phone))
+    return res
+      .status(400)
+      .json({ message: "Số điện thoại gồm 10 số, bắt đầu bằng 0." });
+  if (pw && !/^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(pw))
+    return res
+      .status(400)
+      .json({ message: "Mật khẩu từ 8 ký tự, có cả chữ và số." });
+  next();
+};
+app.post("/api/users", validate);
+app.put("/api/users/:id", validate);
+app.post("/api/auth/change-password", validate);
+
+// Tài khoản cư dân chỉ do Ban quản lý tạo (POST /api/users)
+app.use(["/api/auth/register", "/api/auth/otp"], (req, res) =>
+  res.status(403).json({ message: "Tài khoản cư dân do Ban quản lý cấp." }),
+);
+
 app.post("/api/auth/otp/request", async (req, res) => {
   const destination = String(req.body.destination || "")
     .trim()
@@ -405,13 +509,13 @@ app.get("/api/summary", auth, async (req, res) => {
       )[0];
       const inv = (
         await query(
-          "SELECT COUNT(*) total,SUM(status='unpaid') unpaid,COALESCE(SUM(CASE WHEN status='unpaid' THEN amount ELSE 0 END),0) debt FROM invoices WHERE apartment_id=?",
+          "SELECT COUNT(*) total,SUM(status='unpaid') unpaid,COALESCE(SUM(CASE WHEN status IN ('unpaid','overdue') THEN amount ELSE 0 END),0) debt FROM invoices WHERE apartment_id=?",
           [u?.apartment_id || 0],
         )
       )[0];
       const issues = (
         await query(
-          "SELECT COUNT(*) total,SUM(status IN ('assigned','processing','pending_review')) open FROM issues WHERE user_id=?",
+          "SELECT COUNT(*) total,SUM(status IN ('received','assigned','processing','pending_review')) open FROM issues WHERE user_id=?",
           [id],
         )
       )[0];
@@ -692,7 +796,7 @@ app.delete("/api/users/:id", allow("manager"), async (req, res) => {
       return res.status(404).json({ message: "Không tìm thấy tài khoản." });
     if (u.role === "resident" && u.apartment_id) {
       const debt = await query(
-        "SELECT COUNT(*) n FROM invoices WHERE apartment_id=? AND status='unpaid'",
+        "SELECT COUNT(*) n FROM invoices WHERE apartment_id=? AND status IN ('unpaid','overdue')",
         [u.apartment_id],
       );
       if (debt[0].n)
@@ -765,7 +869,7 @@ app.delete("/api/apartments/:id", allow("manager"), async (req, res) => {
       req.params.id,
     ]);
     const inv = await query(
-      "SELECT COUNT(*) n FROM invoices WHERE apartment_id=? AND status='unpaid'",
+      "SELECT COUNT(*) n FROM invoices WHERE apartment_id=? AND status IN ('unpaid','overdue')",
       [req.params.id],
     );
     if (n[0].n || inv[0].n)
@@ -1163,7 +1267,7 @@ app.post("/api/invoices/:id/pay", allow("resident"), async (req, res) => {
       await c.rollback();
       return res.status(404).json({ message: "Không tìm thấy hóa đơn." });
     }
-    if (i.status !== "unpaid") {
+    if (!["unpaid", "overdue"].includes(i.status)) {
       await c.rollback();
       return res
         .status(400)
@@ -1482,13 +1586,13 @@ app.post("/api/issues/:id/review", allow("resident"), async (req, res) => {
     if (!Number.isInteger(rating) || rating < 1 || rating > 5)
       return res.status(400).json({ message: "Đánh giá phải từ 1 đến 5 sao." });
     const result = await query(
-      "UPDATE issues SET rating=?,review=? WHERE id=? AND user_id=? AND status='completed'",
+      "UPDATE issues SET rating=?,review=? WHERE id=? AND user_id=? AND status='completed' AND rating IS NULL",
       [rating, review || null, req.params.id, req.user.id],
     );
     if (!result.affectedRows)
       return res
         .status(400)
-        .json({ message: "Chỉ đánh giá phản ánh đã hoàn thành." });
+        .json({ message: "Chỉ đánh giá một lần, khi phản ánh đã hoàn thành." });
     res.json({ message: "Cảm ơn đánh giá của bạn." });
   } catch (e) {
     fail(res, e);
@@ -1540,7 +1644,7 @@ app.get("/api/issue-costs", auth, async (req, res) => {
         .status(403)
         .json({ message: "Bạn không có quyền xem báo cáo chi phí." });
     let sql =
-      "SELECT c.*,CONCAT('SC-',i.id) issue_code,i.apartment_id,a.code apartment_code,u.full_name technician_name,c.description reason,c.amount total_cost,CASE WHEN c.applied_invoice_id IS NOT NULL THEN 'approved' WHEN c.description LIKE '[TỪ CHỐI]%' THEN 'rejected' ELSE 'pending' END status FROM issue_costs c JOIN issues i ON i.id=c.issue_id LEFT JOIN apartments a ON a.id=i.apartment_id LEFT JOIN users u ON u.id=c.created_by";
+      "SELECT c.*,CONCAT('SC-',i.id) issue_code,i.apartment_id,a.code apartment_code,u.full_name technician_name,c.description reason,c.amount total_cost,CASE WHEN c.applied_invoice_id IS NOT NULL THEN 'approved' WHEN c.description LIKE '[TỪ CHỐI]%' THEN 'rejected' WHEN c.description LIKE '[KHU CHUNG]%' THEN 'approved' ELSE 'pending' END status FROM issue_costs c JOIN issues i ON i.id=c.issue_id LEFT JOIN apartments a ON a.id=i.apartment_id LEFT JOIN users u ON u.id=c.created_by";
     let p = [];
     if (req.user.role === "technician") {
       sql += " WHERE c.created_by=?";
@@ -1598,7 +1702,7 @@ app.patch("/api/issue-costs/:id/review", allow("manager"), async (req, res) => {
         .json({ message: "Không tìm thấy báo cáo chi phí." });
     if (
       cost.applied_invoice_id ||
-      String(cost.description || "").startsWith("[TỪ CHỐI]")
+      String(cost.description || "").match(/^\[(TỪ CHỐI|KHU CHUNG)\]/)
     )
       return res.status(409).json({ message: "Báo cáo này đã được xử lý." });
     if (status === "rejected" && !String(note || "").trim())
@@ -2043,23 +2147,19 @@ app.post("/api/expenses", allow("manager"), async (req, res) => {
       !/^\d{4}-\d{2}-\d{2}$/.test(incurredAt) ||
       Number.isNaN(Date.parse(incurredAt))
     )
-      return res
-        .status(400)
-        .json({
-          message:
-            "Nhập nội dung, loại chi, ngày phát sinh và số tiền hợp lệ (lớn hơn 0).",
-        });
+      return res.status(400).json({
+        message:
+          "Nhập nội dung, loại chi, ngày phát sinh và số tiền hợp lệ (lớn hơn 0).",
+      });
     const result = await query(
       `INSERT INTO expenses(title,amount,category,description,created_by,incurred_at,status)
        VALUES(?,?,?,?,?,?,'pending')`,
       [title, amount, category, description || null, req.user.id, incurredAt],
     );
-    res
-      .status(201)
-      .json({
-        message: "Đã ghi nhận khoản chi, đang chờ duyệt.",
-        id: result.insertId,
-      });
+    res.status(201).json({
+      message: "Đã ghi nhận khoản chi, đang chờ duyệt.",
+      id: result.insertId,
+    });
   } catch (e) {
     fail(res, e);
   }

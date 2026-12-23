@@ -5,6 +5,11 @@ import bcrypt from "bcryptjs";
 import { query, pool } from "./db.js";
 
 async function addUser(full_name, email, password, role, apartment_id = null) {
+  const phone = {
+    manager: "0900000001",
+    technician: "0900000002",
+    resident: "0900000003",
+  }[role];
   const exists = await query("SELECT id FROM users WHERE email = ?", [email]);
 
   if (exists.length) return exists[0].id;
@@ -13,9 +18,9 @@ async function addUser(full_name, email, password, role, apartment_id = null) {
 
   const result = await query(
     `INSERT INTO users
-    (full_name, email, password_hash, role, status, apartment_id)
-    VALUES (?, ?, ?, ?, 'active', ?)`,
-    [full_name, email, password_hash, role, apartment_id],
+    (full_name, email, phone, password_hash, role, status, apartment_id)
+    VALUES (?, ?, ?, ?, ?, 'active', ?)`,
+    [full_name, email, phone, password_hash, role, apartment_id],
   );
 
   return result.insertId;
