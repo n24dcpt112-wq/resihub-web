@@ -128,6 +128,7 @@ const labels = {
   expired: "Hết hạn",
   overdue: "Quá hạn",
   received: "Đã tiếp nhận",
+  approved: "Đã duyệt",
   active: "Hoạt động",
   disabled: "Ngừng hoạt động",
   vacant: "Trống",
@@ -848,7 +849,6 @@ function Content({ page, user, api, note, go }) {
         staff: "/users?group=staff",
         announcements: "/announcements",
         amenities: "/amenities",
-        meter: "/meter-readings",
         costs: "/issue-costs",
         history: "/issues",
       }[page];
@@ -1370,6 +1370,11 @@ function Operations({ page, user, rows, api, note, refresh }) {
               ? "Danh sách báo cáo chi phí"
               : "Công việc đã giao"}
         </h3>
+        {page === "meter" && loadingReadings && (
+          <p className="loading-inline" role="status">
+            Đang tải dữ liệu chỉ số…
+          </p>
+        )}
         <div className="table-wrap">
           <table>
             <thead>
@@ -1487,7 +1492,11 @@ function Operations({ page, user, rows, api, note, refresh }) {
                       <td>{x.reason}</td>
                       <td>{money(x.total_cost)}</td>
                       <td>
-                        <Status value={x.status} />
+                        <span className={"status s-" + x.status}>
+                          {x.status === "pending"
+                            ? "Chờ duyệt"
+                            : labels[x.status] || x.status}
+                        </span>
                       </td>
                       <td>
                         {user.role === "manager" && x.status === "pending" ? (
@@ -1541,7 +1550,13 @@ function Operations({ page, user, rows, api, note, refresh }) {
               ))}
             </tbody>
           </table>
-          {!visibleRows.length && <div className="empty">Chưa có dữ liệu.</div>}
+          {!visibleRows.length && (
+            <div className="empty">
+              {page === "meter" && loadingReadings
+                ? "Đang tải dữ liệu…"
+                : "Chưa có dữ liệu."}
+            </div>
+          )}
         </div>
       </section>
       {selectedMeter && (

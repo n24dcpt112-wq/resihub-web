@@ -1623,6 +1623,269 @@ app.get("/api/technicians", allow("manager"), async (req, res) => {
     fail(res, e);
   }
 });
+// Ghi nhận và tra cứu chỉ số điện/nước.
+const normalizeMeterPeriod = (value) => {
+  const match = String(value || "")
+    .trim()
+    .match(/^(0?[1-9]|1[0-2])\/(\d{4})$/);
+  if (!match) return null;
+  return `${match[1].padStart(2, "0")}/${match[2]}`;
+};
+
+app.get(
+  "/api/meter-readings",
+  allow("manager", "technician"),
+  async (req, res) => {
+    try {
+      let sql = `
+      SELECT
+        m.id,
+        m.apartment_id,
+        a.code AS apartment_code,
+        COALESCE(m.created_by, m.user_id) AS user_id,
+        u.full_name AS technician_name,
+        m.meter_type,
+        m.meter_type AS utility_type,
+        COALESCE(m.period, DATE_FORMAT(m.reading_date, '%m/%Y')) AS period,
+        m.old_value,
+        m.old_value AS start_reading,
+        m.new_value,
+        m.new_value AS end_reading,
+        (m.new_value - m.old_value) AS \`usage\`,
+        m.reading_date,
+        m.note,
+        m.note AS notes,
+        m.created_at
+      FROM meter_readings m
+      LEFT JOIN apartments a ON a.id = m.apartment_id
+      LEFT JOIN users u ON u.id = COALESCE(m.created_by, m.user_id)
+    `;
+      const params = [];
+      if (req.user.role === "technician") {
+        sql += " WHERE COALESCE(m.created_by, m.user_id) = ?";
+        params.push(req.user.id);
+      }
+      sql += " ORDER BY m.reading_date DESC, m.id DESC";
+      res.json(await query(sql, params));
+    } catch (e) {
+      fail(res, e);
+    }
+  },
+);
+
+app.post("/api/meter-readings", allow("technician"), async (req, res) => {
+  try {
+    let apartmentId = Number(req.body.apartment_id);
+    const apartmentCode = String(req.body.apartment_code || "").trim();
+    if ((!Number.isInteger(apartmentId) || apartmentId < 1) && apartmentCode) {
+      const apartment = (
+        await query(
+          "SELECT id FROM apartments WHERE UPPER(code) = UPPER(?) LIMIT 1",
+          [apartmentCode],
+        )
+      )[0];
+      apartmentId = Number(apartment?.id || 0);
+    }
+    const meterType = String(
+      req.body.meter_type || req.body.utility_type || "",
+    );
+    const period = normalizeMeterPeriod(req.body.period);
+    const oldValue = Number(req.body.old_value ?? req.body.start_reading);
+    const newValue = Number(req.body.new_value ?? req.body.end_reading);
+    const note = String(req.body.note ?? req.body.notes ?? "").trim() || null;
+
+    if (!Number.isInteger(apartmentId) || apartmentId < 1)
+      return res.status(400).json({ message: "Vui lòng chọn căn hộ hợp lệ." });
+    if (!["electricity", "water"].includes(meterType))
+      return res.status(400).json({ message: "Loại chỉ số không hợp lệ." });
+    if (!period)
+      return res
+        .status(400)
+        .json({ message: "Kỳ ghi nhận phải có dạng MM/YYYY." });
+    if (
+      !Number.isFinite(oldValue) ||
+      !Number.isFinite(newValue) ||
+      oldValue < 0 ||
+      newValue < oldValue
+    )
+      return res
+        .status(400)
+        .json({
+          message: "Chỉ số cuối kỳ phải lớn hơn hoặc bằng chỉ số đầu kỳ.",
+        });
+
+    const [month, year] = period.split("/");
+    const readingDate = `${year}-${month}-01`;
+    const duplicate = (
+      await query(
+        `SELECT id FROM meter_readings
+       WHERE apartment_id = ? AND meter_type = ?
+         AND COALESCE(period, DATE_FORMAT(reading_date, '%m/%Y')) = ?
+       LIMIT 1`,
+        [apartmentId, meterType, period],
+      )
+    )[0];
+    if (duplicate)
+      return res
+        .status(409)
+        .json({ message: "Căn hộ đã có chỉ số loại này trong kỳ ghi nhận." });
+
+    const result = await query(
+      `INSERT INTO meter_readings
+        (apartment_id, user_id, created_by, meter_type, old_value, new_value, reading_date, note, period)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        apartmentId,
+        req.user.id,
+        req.user.id,
+        meterType,
+        oldValue,
+        newValue,
+        readingDate,
+        note,
+        period,
+      ],
+    );
+    res
+      .status(201)
+      .json({ message: "Đã lưu chỉ số thành công.", id: result.insertId });
+  } catch (e) {
+    fail(res, e);
+  }
+});
+
+app.put(
+  "/api/meter-readings/:id",
+  allow("manager", "technician"),
+  async (req, res) => {
+    try {
+      const meter = (
+        await query(
+          "SELECT id, user_id, created_by FROM meter_readings WHERE id = ?",
+          [req.params.id],
+        )
+      )[0];
+      if (!meter)
+        return res.status(404).json({ message: "Không tìm thấy chỉ số." });
+      if (
+        req.user.role === "technician" &&
+        Number(meter.created_by || meter.user_id) !== Number(req.user.id)
+      )
+        return res
+          .status(403)
+          .json({ message: "Bạn không có quyền sửa chỉ số này." });
+
+      let apartmentId = Number(req.body.apartment_id);
+      const apartmentCode = String(req.body.apartment_code || "").trim();
+      if (
+        (!Number.isInteger(apartmentId) || apartmentId < 1) &&
+        apartmentCode
+      ) {
+        const apartment = (
+          await query(
+            "SELECT id FROM apartments WHERE UPPER(code) = UPPER(?) LIMIT 1",
+            [apartmentCode],
+          )
+        )[0];
+        apartmentId = Number(apartment?.id || 0);
+      }
+      const meterType = String(
+        req.body.meter_type || req.body.utility_type || "",
+      );
+      const period = normalizeMeterPeriod(req.body.period);
+      const oldValue = Number(req.body.old_value ?? req.body.start_reading);
+      const newValue = Number(req.body.new_value ?? req.body.end_reading);
+      const note = String(req.body.note ?? req.body.notes ?? "").trim() || null;
+      if (
+        !Number.isInteger(apartmentId) ||
+        apartmentId < 1 ||
+        !["electricity", "water"].includes(meterType) ||
+        !period
+      )
+        return res
+          .status(400)
+          .json({
+            message: "Vui lòng kiểm tra căn hộ, loại chỉ số và kỳ ghi nhận.",
+          });
+      if (
+        !Number.isFinite(oldValue) ||
+        !Number.isFinite(newValue) ||
+        oldValue < 0 ||
+        newValue < oldValue
+      )
+        return res
+          .status(400)
+          .json({
+            message: "Chỉ số cuối kỳ phải lớn hơn hoặc bằng chỉ số đầu kỳ.",
+          });
+
+      const [month, year] = period.split("/");
+      const readingDate = `${year}-${month}-01`;
+      const duplicate = (
+        await query(
+          `SELECT id FROM meter_readings
+       WHERE apartment_id = ? AND meter_type = ?
+         AND COALESCE(period, DATE_FORMAT(reading_date, '%m/%Y')) = ? AND id <> ?
+       LIMIT 1`,
+          [apartmentId, meterType, period, req.params.id],
+        )
+      )[0];
+      if (duplicate)
+        return res
+          .status(409)
+          .json({ message: "Căn hộ đã có chỉ số loại này trong kỳ ghi nhận." });
+
+      await query(
+        `UPDATE meter_readings
+       SET apartment_id = ?, meter_type = ?, old_value = ?, new_value = ?,
+           reading_date = ?, period = ?, note = ?
+       WHERE id = ?`,
+        [
+          apartmentId,
+          meterType,
+          oldValue,
+          newValue,
+          readingDate,
+          period,
+          note,
+          req.params.id,
+        ],
+      );
+      res.json({ message: "Đã cập nhật chỉ số." });
+    } catch (e) {
+      fail(res, e);
+    }
+  },
+);
+
+app.delete(
+  "/api/meter-readings/:id",
+  allow("manager", "technician"),
+  async (req, res) => {
+    try {
+      const meter = (
+        await query(
+          "SELECT id, user_id, created_by FROM meter_readings WHERE id = ?",
+          [req.params.id],
+        )
+      )[0];
+      if (!meter)
+        return res.status(404).json({ message: "Không tìm thấy chỉ số." });
+      if (
+        req.user.role === "technician" &&
+        Number(meter.created_by || meter.user_id) !== Number(req.user.id)
+      )
+        return res
+          .status(403)
+          .json({ message: "Bạn không có quyền xóa chỉ số này." });
+      await query("DELETE FROM meter_readings WHERE id = ?", [req.params.id]);
+      res.json({ message: "Đã xóa chỉ số." });
+    } catch (e) {
+      fail(res, e);
+    }
+  },
+);
+
 app.get("/api/issue-costs", auth, async (req, res) => {
   try {
     if (!["manager", "technician"].includes(req.user.role))
